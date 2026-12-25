@@ -14,7 +14,7 @@
     <div class="side-bottom"><span class="online-dot"></span> RS AI প্রস্তুত</div>
   </aside>
   <main class="main">
-    <header class="topbar"><button class="menu" id="menuBtn" aria-label="মেনু">☰</button><div><b>RS AI</b><small>আপনার AI সহকারী</small></div><span class="status">● অনলাইন</span></header>
+    <header class="topbar"><button class="menu" id="menuBtn" aria-label="মেনু">☰</button><div><b>RS AI</b><small>আপনার AI সহকারী</small></div><button class="settings-btn" id="settingsBtn" type="button">⚙ সেটিংস</button><span class="status">● অনলাইন</span></header>
     <section class="chat" id="chat">
       <div class="welcome" id="welcome">
         <img src="rs-ai-logo.jpg" alt="RS AI" class="hero-logo">
@@ -35,6 +35,23 @@
       <div class="disclaimer">RS AI ভুল করতে পারে। গুরুত্বপূর্ণ তথ্য যাচাই করে নিন।</div>
     </form>
   </main>
+</div>
+
+<div class="modal-backdrop" id="settingsModal" hidden>
+  <section class="settings-panel" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="settings-head"><div><p class="eyebrow">RS AI CONTROL CENTER</p><h2 id="settingsTitle">AI সেটিংস</h2></div><button id="closeSettings" class="close-btn" aria-label="বন্ধ করুন">×</button></div>
+    <label class="field-label" for="provider">AI Provider</label>
+    <select id="provider" class="settings-input"><option value="gemini">Google Gemini</option><option value="openai">OpenAI</option></select>
+    <label class="field-label" for="apiKey">API Key</label>
+    <div class="key-wrap"><input id="apiKey" class="settings-input" type="password" autocomplete="off" placeholder="আপনার API Key এখানে দিন"><button id="toggleKey" type="button">দেখুন</button></div>
+    <p class="help-text" id="keyHelp">Google AI Studio থেকে Gemini API Key তৈরি করুন।</p>
+    <a id="keyLink" class="key-link" href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">↗ API Key তৈরি করুন</a>
+    <button id="verifyKey" class="primary-action" type="button">Verify &amp; Save</button>
+    <p id="keyStatus" class="key-status" role="status">API Key এই ব্রাউজারের সেশনে রাখা হবে; স্থায়ীভাবে সার্ভারে সংরক্ষণ করা হবে না।</p>
+    <div class="settings-note">নিরাপত্তা: নিজের API Key কাউকে দেবেন না। পাবলিক/শেয়ার করা ডিভাইসে ব্যবহার শেষে সেশন শেষ করুন। API ব্যবহারে provider-এর চার্জ বা সীমা প্রযোজ্য হতে পারে।</div>
+    <div class="divider-line"></div>
+    <div class="connection-row"><span>AI সার্ভার</span><b id="serverStatus">পরীক্ষা করা হয়নি</b></div>
+  </section>
 </div>
 <script src="config.js"></script><script src="native-bridge.js"></script><script src="app.js"></script>
 </body></html>

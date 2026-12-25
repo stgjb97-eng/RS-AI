@@ -40,3 +40,10 @@ The provided `RS AI.zip` contains an unpacked Android APK structure (DEX files, 
 - Voice quality and voice gender depend on the voices installed on the phone. The user can select a preferred Bengali voice in Android Text-to-Speech settings. A natural-sounding voice cannot be guaranteed by the app alone.
 - The AI can answer broadly only when connected to a capable model through the backend. No AI can guarantee correct answers to every possible question; verify important information.
 - Do not request every Android permission by default. Ask only when a feature needs it and explain why; the user must grant runtime/special permissions.
+
+
+## API key settings (v3 update)
+- Open Settings in the website and choose Gemini or OpenAI.
+- Create a key from the provider link shown, paste it, then press Verify & Save.
+- The key is held in `sessionStorage` for the current browser tab/session and sent to the backend only when verifying or chatting. It is not persisted in the server `.env`.
+- Use HTTPS in production. Do not use this on shared devices; clear the browser session when finished. For a public multi-user product, add authentication, quotas, abuse protection, and a secure per-user secret store before launch.
