@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="bn">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#080b19"><title>RS AI — Always With You</title>
+  <link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar">
+    <div class="brand"><img src="rs-ai-logo.jpg" alt="RS AI logo"><div><b>RS AI</b><small>Always With You</small></div></div>
+    <button class="new-chat" id="newChat">＋ নতুন চ্যাট</button>
+    <div class="side-label">সাম্প্রতিক চ্যাট</div><div id="history" class="history"></div>
+    <div class="side-bottom"><span class="online-dot"></span> RS AI প্রস্তুত</div>
+  </aside>
+  <main class="main">
+    <header class="topbar"><button class="menu" id="menuBtn" aria-label="মেনু">☰</button><div><b>RS AI</b><small>আপনার AI সহকারী</small></div><span class="status">● অনলাইন</span></header>
+    <section class="chat" id="chat">
+      <div class="welcome" id="welcome">
+        <img src="rs-ai-logo.jpg" alt="RS AI" class="hero-logo">
+        <p class="eyebrow">YOUR PERSONAL AI ASSISTANT</p><h1>কীভাবে সাহায্য করতে পারি?</h1>
+        <p class="sub">প্রশ্ন করুন, আইডিয়া নিন, লেখা তৈরি করুন কিংবা কোনো বিষয় বুঝে নিন।</p>
+        <div class="suggestions">
+          <button data-prompt="আমাকে একটি সুন্দর বাংলা গল্প লিখে দাও।">✍️ বাংলা গল্প লিখে দাও</button>
+          <button data-prompt="পড়াশোনার জন্য একটি সহজ রুটিন তৈরি করো।">📚 পড়াশোনার রুটিন</button>
+          <button data-prompt="কৃত্রিম বুদ্ধিমত্তা কী সহজভাবে বুঝিয়ে দাও।">💡 AI সহজভাবে বুঝিয়ে দাও</button>
+          <button data-prompt="একটি ওয়েবসাইট তৈরির পরিকল্পনা করে দাও।">💻 ওয়েবসাইটের আইডিয়া</button>
+        </div>
+      </div>
+      <div id="messages" class="messages" aria-live="polite"></div>
+    </section>
+    <form id="composer" class="composer">
+      <textarea id="prompt" rows="1" placeholder="এখানে লিখুন..." aria-label="আপনার বার্তা"></textarea>
+      <button type="submit" id="sendBtn" aria-label="পাঠান">➤</button>
+      <div class="disclaimer">RS AI ভুল করতে পারে। গুরুত্বপূর্ণ তথ্য যাচাই করে নিন।</div>
+    </form>
+  </main>
+</div>
+<script src="config.js"></script><script src="native-bridge.js"></script><script src="app.js"></script>
+</body></html>

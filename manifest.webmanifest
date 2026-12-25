@@ -1,0 +1,9 @@
+{
+  "name": "RS AI — Always With You",
+  "short_name": "RS AI",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#080b19",
+  "theme_color": "#080b19",
+  "icons": []
+}

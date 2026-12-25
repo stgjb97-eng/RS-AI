@@ -1,0 +1,8 @@
+{
+  "appId": "com.rsai.assistant",
+  "appName": "RS AI",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}
