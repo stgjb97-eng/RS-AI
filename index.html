@@ -144,7 +144,7 @@ $('mic').onclick=()=>{
  if(!(window.SpeechRecognition||window.webkitSpeechRecognition))return bubble('এই ব্রাউজারে ভয়েস চলে না। Chrome-এ খুলুন।');
  if(!gkey){$('key').classList.add('on');return}
  live=!live;hush();rec?.abort();
- if(live){speak('হ্যালো আরাফাত, বলুন।');listen()}else state('','ভয়েস বন্ধ')};
+ if(live){speak('হ্যালো '+load('nick','')+', বলুন।');listen()}else state('','ভয়েস বন্ধ')};
 document.querySelectorAll('nav [data-t]').forEach(b=>b.onclick=()=>go(b.dataset.t));
 document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
 const ask=(m,f)=>()=>{const v=prompt(m);if(v)open_(f(v.trim()))};
@@ -221,6 +221,21 @@ function frame(ms){requestAnimationFrame(frame);if(ms-last<40||!c.offsetParent)r
  g.globalAlpha=1;g.strokeStyle='#7ff';g.lineWidth=3;g.setLineDash([60,14,10,14]);g.lineDashOffset=-t*40;g.beginPath();g.arc(0,0,R+18,0,TAU);g.stroke();g.setLineDash([]);
  orbit(t,true)}
 requestAnimationFrame(frame);
+})();
+</script>
+<script>
+(()=>{
+let nick=load('nick','');
+if(!nick){nick=(prompt('আপনার ডাকনাম কী? / Your nickname?')||'').trim();if(nick)store('nick',nick)}
+const p=document.querySelector('#hero p'),show=()=>p.textContent=(nick?nick+', ':'')+'আমি RS AI';show();
+const b=document.createElement('button');b.textContent='👤 ডাকনাম বদলান';b.onclick=()=>{const v=(prompt('ডাকনাম',nick)||'').trim();if(v){nick=v;store('nick',v);show()}};$('menu').append(b);
+const f=window.fetch;window.fetch=(u,o)=>{if(o?.body&&String(u).includes('GenerateContent')){const j=JSON.parse(o.body),x=j.systemInstruction?.parts[0];if(x){x.text=x.text.replace('ব্যবহারকারীর নাম ARAFAT।',nick?'ব্যবহারকারীর ডাকনাম '+nick+'।':'')+' ব্যবহারকারী যে ভাষায় লেখে বা বলে, সেই ভাষাতেই উত্তর দাও।';o={...o,body:JSON.stringify(j)}}}return f(u,o)};
+if(window.Android){
+ command_ok=t=>/open|ওপেন|খোলো|খুলো|চালু/i.test(t);
+ const old=command;command=t=>command_ok(t)?Android.openApp(t.replace(/open|the|ওপেন|খোলো|খুলো|চালু|করো|দাও|দ্য/gi,'').trim()):old(t);
+ speak=t=>Android.speak(t);
+ $('mic').onclick=()=>Android.listen();
+}
 })();
 </script>
 </body></html>
