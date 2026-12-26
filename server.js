@@ -83,7 +83,7 @@ function rateLimit(req, res) {
 // AI REQUEST
 // ===================================
 
-function askAI(message) {
+function askAI(message, history, system) {
   return new Promise((resolve, reject) => {
 
     if (!API_KEY) {
@@ -97,10 +97,12 @@ function askAI(message) {
     const payload = JSON.stringify({
       model: MODEL,
       messages: [
-        {
-          role: "user",
-          content: message
-        }
+        { role: "system", content: String(system || "You are RS AI. Reply in the user's language.") },
+        ...(Array.isArray(history) ? history : [])
+          .filter(m => m && (m.role === "user" || m.role === "assistant"))
+          .slice(-10)
+          .map(m => ({ role: m.role, content: String(m.content || "") })),
+        { role: "user", content: message }
       ],
       temperature: 0.7
     });
@@ -243,7 +245,7 @@ const server = http.createServer(
             });
           }
 
-          const reply = await askAI(message);
+          const reply = await askAI(message, parsed.history, parsed.system);
 
           return sendJSON(res, 200, {
             success: true,
