@@ -74,6 +74,21 @@ const APPS=[[/youtube|ইউটিউব/i,'YouTube','https://youtube.com'],[/ti
 [['instagram|ইনস্টাগ্রাম','Instagram','instagram.com'],['messenger|মেসেঞ্জার','Messenger','messenger.com'],['gmail|জিমেইল','Gmail','mail.google.com'],['drive|ড্রাইভ','Drive','drive.google.com'],['photos|ফটোস','Photos','photos.google.com'],['maps|ম্যাপ','Maps','maps.google.com'],['chrome|ক্রোম|google|গুগল','Google','google.com'],['chatgpt','ChatGPT','chatgpt.com'],['claude','Claude','claude.ai'],['gemini|জেমিনাই','Gemini','gemini.google.com'],['discord|ডিসকর্ড','Discord','discord.com/app'],['twitter|টুইটার','X','x.com'],['snapchat','Snapchat','snapchat.com'],['netflix|নেটফ্লিক্স','Netflix','netflix.com'],['spotify','Spotify','open.spotify.com'],['github|গিটহাব','GitHub','github.com'],['imo|ইমো','imo','play.google.com/store/apps/details?id=com.imo.android.imoim'],['bkash|বিকাশ','bKash (Play Store)','play.google.com/store/search?q=bkash&c=apps'],['nagad|নগদ','Nagad (Play Store)','play.google.com/store/search?q=nagad&c=apps']].forEach(x=>APPS.push([new RegExp(x[0],'i'),x[1],'https://'+x[2]]));
 APPS.push([/.+/,'Play Store-এ খুঁজুন','']);
 function linkBubble(text,url){const a=document.createElement('a');a.href=url;if(!url.startsWith('intent:'))a.target='_blank';a.textContent=text;a.className='m';a.style.cssText='display:block;color:var(--gold)';$('log').append(a);a.scrollIntoView()}
+async function banana_(prompt){
+ const x=await fetch(API+'models/gemini-nano-banana-3:generateContent',{method:'POST',signal:AbortSignal.timeout(90000),headers:{'Content-Type':'application/json','x-goog-api-key':gkey},body:JSON.stringify({contents:[{parts:[{text:prompt}]}]})});
+ const j=await x.json(),p=j.candidates?.[0]?.content?.parts?.find(p=>p.inlineData&&!p.thought);if(!x.ok||!p)throw new Error('paid');
+ const src='data:'+p.inlineData.mimeType+';base64,'+p.inlineData.data,i=new Image();i.src=src;i.style.cssText='max-width:100%;border-radius:14px';$('log').append(i);
+ const d=document.createElement('a');d.href=src;d.download='rs-ai.png';d.textContent='⬇️ ডাউনলোড';d.style.cssText='display:block;color:var(--gold)';$('log').append(d);d.scrollIntoView();return 'Nano Banana 3 দিয়ে ছবি তৈরি হয়েছে।'}
+async function logo_(prompt){
+ const q=[{text:'Design a premium esports logo as one SVG, viewBox 0 0 1024 1024, with a dark background, gradients and a strong emblem. Write the brand letters exactly as the user gave them in a large bold <text> element, centered and fully visible. Return only the SVG code. Request: '+prompt}];
+ let out;try{out=await ask1('models/gemini-flash-latest',q,()=>{})}catch(e){out=await ask1(model,q,()=>{})}
+ let svg=(out.match(/<svg[\s\S]*<\/svg>/)||[])[0];if(!svg)throw new Error('লোগো তৈরি হয়নি, আবার বলুন।');
+ svg=svg.replace(/<svg[^>]*>/,t=>t.replace(/\s(width|height|xmlns)="[^"]*"/g,'').replace('<svg','<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024"'));
+ const im=new Image();im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+ try{await im.decode()}catch(e){throw new Error('লোগোর কোডে ভুল হয়েছে, আবার বলুন।')}
+ const c=document.createElement('canvas');c.width=c.height=1024;c.getContext('2d').drawImage(im,0,0,1024,1024);
+ const src=c.toDataURL('image/png'),i=new Image();i.src=src;i.style.cssText='max-width:100%;border-radius:14px';$('log').append(i);
+ const d=document.createElement('a');d.href=src;d.download='rs-ai-logo.png';d.textContent='⬇️ ডাউনলোড';d.style.cssText='display:block;color:var(--gold)';$('log').append(d);d.scrollIntoView();return 'লোগো তৈরি হয়েছে।'}
 async function draw_(prompt){
  let en=prompt;try{en=await ask1(model,[{text:'Rewrite this as a short English image generation prompt. Reply with the prompt only: '+prompt}],()=>{})}catch(e){}
  const x=await fetch('https://image.pollinations.ai/prompt/'+encodeURIComponent(en.slice(0,500))+'?width=1024&height=1024&seed='+Date.now()%100000,{signal:AbortSignal.timeout(90000)});
@@ -114,7 +129,7 @@ async function send(img){
  if(live)state('','ভাবছি...');
  let r=!img&&command(t),said='';
  try{
-  if(!r&&!img&&/(ছবি|ইমেজ|image|logo|লোগো|পোস্টার)/i.test(t)&&/(বানা|বানি|বানাও|তৈরি|তৈরী|আঁক|এঁকে|create|generate|make|draw|banao|baniye)/i.test(t)){w.textContent='ছবি বানাচ্ছি...';r=await draw_(t)}
+  if(!r&&!img&&/(ছবি|ইমেজ|image|logo|লোগো|পোস্টার)/i.test(t)&&/(বানা|বানি|বানাও|তৈরি|তৈরী|আঁক|এঁকে|create|generate|make|draw|banao|baniye)/i.test(t)){w.textContent='ছবি বানাচ্ছি...';try{r=await banana_(t)}catch(e){r=await(/logo|লোগো/i.test(t)?logo_(t):draw_(t))}}
   if(r){w.textContent=r;speak(r)}
   else{r=await gem(img?[{text:t},{inlineData:img}]:[{text:t}],(d,all)=>{w.textContent=all.replace(/\*\*/g,'');w.scrollIntoView();said+=d;const m=said.match(/^[\s\S]*[।?!\n]/);if(m){speak(m[0]);said=said.slice(m[0].length)}});w.textContent=r.replace(/\*\*/g,'');speak(said)}
   if(r.includes('```')){const b=document.createElement('button');b.textContent='📋 কোড কপি';const c=r.split('```')[1].replace(/^\w*\n/,'');b.onclick=()=>navigator.clipboard.writeText(c).then(()=>b.textContent='✅ কপি হয়েছে');w.after(b)}
@@ -157,4 +172,55 @@ $('share').onclick=()=>navigator.share?navigator.share({title:cfg.name,url:locat
 $('clear2').onclick=()=>{$('clear').click();$('menu').classList.remove('on')};
 if(cfg.color==='#000000')cfg.color='#1fb6ff';
 apply();draw();if(hist.length)$('hero').style.display='none';hist.forEach(m=>bubble(m.content,m.role==='user'));if(!gkey)$('key').classList.add('on');
-</script></body></html>
+</script><style>
+body{background:radial-gradient(1px 1px at 20% 30%,#fff 50%,transparent),radial-gradient(1px 1px at 80% 55%,#fff 50%,transparent),radial-gradient(1.5px 1.5px at 60% 15%,#7df 50%,transparent),radial-gradient(ellipse at 50% 45%,#0b3b78,transparent 65%),linear-gradient(#070a1f,#130629)}
+header{margin:8px;padding:8px 12px;border-radius:30px;border:1px solid var(--vio);background:#101235cc;box-shadow:0 0 14px #a63cff66}
+header img{margin-left:auto;order:3}
+.tiles button{height:76px;border-width:2px;border-radius:18px;background:linear-gradient(#2b3166,#0d1030);font-weight:700}
+.tiles button:nth-child(1){border-color:#2ff5c9}.tiles button:nth-child(2){border-color:var(--gold)}.tiles button:nth-child(3){border-color:#ff5cc8}
+#globe{width:100%;max-width:430px;display:block;margin:0 auto}
+#hero{padding:6px 0}body:not(.home) #hero,body:not(.home) .tiles{display:none}body.home #log{display:none}
+#bar{margin:0 10px 8px;padding:4px!important;border-radius:32px;border:2px solid transparent;background:linear-gradient(#141238,#141238) padding-box,linear-gradient(90deg,#1fb6ff,#a63cff,#ffc62e,#2ff5c9) border-box}
+#bar input{border:0;background:none;min-width:0}#bar button{border-radius:50%;width:46px;flex:none}
+nav{gap:6px;padding:8px 6px calc(8px + env(safe-area-inset-bottom));border-top:2px solid var(--blue);align-items:center}
+nav button[data-t],#scan,#mem{border:2px solid #2ff5c9;border-radius:16px;font-size:12px;padding:8px 2px;background:linear-gradient(#155e5a,#0b2a36)}
+nav button[data-t="chat"]{border-color:#ff5c8a;background:linear-gradient(#8a2150,#3a0c28)}#mem{border-color:#8b8bff;background:linear-gradient(#32357e,#151745)}
+nav button.on{color:#fff;box-shadow:0 0 12px var(--blue)}
+nav #mic{flex:none;width:76px;height:76px;margin-top:-30px;border-radius:50%;font-size:30px;border:3px solid var(--gold);background:radial-gradient(circle at 35% 30%,#5fd8ff,#1233a8 70%)}
+nav #mic.talk{background:radial-gradient(circle at 35% 30%,#ff8aa5,#a80f3a 70%)}
+#menu button,#set label{border-width:2px;border-radius:16px;background:linear-gradient(100deg,#132a55,#1a1140);border-style:solid;border-color:#1fb6ff}
+#set label{padding:10px 14px}#menu button:nth-child(3n){border-color:#ff5cc8}#menu button:nth-child(3n+1){border-color:var(--gold)}
+</style>
+<script>
+(()=>{
+const nav=document.querySelector('nav'),mic=$('mic'),home=nav.querySelector('[data-t="chat"]'),st=nav.querySelector('[data-t="set"]');
+nav.insertBefore(mic,$('mem'));
+st.textContent='💬 চ্যাট';st.removeAttribute('data-t');st.dataset.t='chat2';
+st.onclick=()=>{go('chat');document.body.classList.remove('home')};
+home.onclick=()=>{go('chat');document.body.classList.add('home')};
+document.body.classList.add('home');
+new MutationObserver(()=>document.body.classList.remove('home')).observe($('log'),{childList:true});
+$('hero').style.display='';$('hero').innerHTML='<canvas id="globe" width="860" height="860" aria-label="ঘূর্ণায়মান পৃথিবী"></canvas><p>ARAFAT, আমি RS AI</p>';
+/* rough continent outlines: lon,lat */
+const land=['-168,66 -140,70 -95,72 -60,52 -80,26 -97,26 -105,20 -83,9 -117,32 -125,48 -150,60','-80,9 -50,0 -35,-7 -55,-34 -70,-55 -75,-45 -70,-18 -81,-5','-17,15 -10,35 32,31 43,12 51,11 40,-15 27,-34 18,-34 9,4 -8,4','-10,37 -9,44 0,49 8,58 25,71 70,73 140,73 180,66 140,50 122,30 108,12 100,1 90,22 78,8 68,24 57,25 43,13 35,30 28,41 12,44','114,-22 130,-12 142,-11 153,-28 146,-39 130,-32 115,-34','-52,60 -20,70 -30,83 -60,78'].map(s=>s.split(' ').map(p=>p.split(',').map(Number)));
+const inside=(x,y,p)=>{let c=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const[a,b]=p[i],[d,e]=p[j];if((b>y)!=(e>y)&&x<(d-a)*(y-b)/(e-b)+a)c=!c}return c};
+const dots=[];for(let la=-56;la<=80;la+=3)for(let lo=-180;lo<180;lo+=3/Math.max(.25,Math.cos(la*Math.PI/180)))if(land.some(p=>inside(lo,la,p)))dots.push([lo*Math.PI/180,la*Math.PI/180]);
+const c=$('globe'),g=c.getContext('2d'),R=250,TAU=Math.PI*2;
+const circle=(x,y,r,f)=>{g.fillStyle=f;g.beginPath();g.arc(x,y,r,0,TAU);g.fill()};
+const orbits=[[-.32,385,120,'#1fe0ff'],[.34,385,125,'#a63cff'],[.02,405,75,'#ffc62e']];
+function orbit(t,front){orbits.forEach(([tilt,a,b,col],k)=>{g.save();g.rotate(tilt);g.strokeStyle=col;g.lineWidth=4;g.shadowColor=col;g.shadowBlur=16;g.beginPath();g.ellipse(0,0,a,b,0,front?0:Math.PI,front?Math.PI:TAU);g.stroke();
+ for(let i=0;i<7;i++){const q=(i/7*TAU+t*(k%2?-.5:.4))%TAU,p=(q+TAU)%TAU;if((p<Math.PI)!==front)continue;const x=a*Math.cos(p),y=b*Math.sin(p),r=i%3?9:24,f=g.createRadialGradient(x-r/3,y-r/3,1,x,y,r);f.addColorStop(0,'#fff');f.addColorStop(.3,col);f.addColorStop(1,'#08123f');circle(x,y,r,f)}g.restore()})}
+let last=0;
+function frame(ms){requestAnimationFrame(frame);if(ms-last<40||!c.offsetParent)return;last=ms;const t=ms/1000;
+ g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,860,860);g.translate(430,430);
+ g.font='20px monospace';g.fillStyle='#3fd8ff55';for(let i=0;i<22;i++){const x=(i*97%760)-380;for(let j=0;j<4;j++)g.fillText((i+j+(t*3|0))%2,x,((i*131+t*60)%800)-400+j*22)}
+ for(let i=0;i<60;i++){const q=i*2.4+t*(.1+i%3*.05),d=290+i*7%120;circle(d*Math.cos(q),d*Math.sin(q),2+i%3,['#7ff','#c7f','#fd6'][i%3])}
+ orbit(t,false);
+ const sea=g.createRadialGradient(-80,-90,20,0,0,R);sea.addColorStop(0,'#1455b8');sea.addColorStop(1,'#030a26');g.shadowColor='#1fe0ff';g.shadowBlur=45;circle(0,0,R,sea);g.shadowBlur=0;
+ const tilt=.3;for(const[lo,la]of dots){const l=lo+t*.45,x=Math.cos(la)*Math.sin(l),y=Math.sin(la),z=Math.cos(la)*Math.cos(l),y2=y*Math.cos(tilt)-z*Math.sin(tilt),z2=y*Math.sin(tilt)+z*Math.cos(tilt);if(z2>0){g.globalAlpha=.35+z2*.65;circle(x*R,-y2*R,2+z2*3,'#38e8ff')}}
+ g.globalAlpha=1;g.strokeStyle='#7ff';g.lineWidth=3;g.setLineDash([60,14,10,14]);g.lineDashOffset=-t*40;g.beginPath();g.arc(0,0,R+18,0,TAU);g.stroke();g.setLineDash([]);
+ orbit(t,true)}
+requestAnimationFrame(frame);
+})();
+</script>
+</body></html>
