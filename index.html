@@ -75,13 +75,12 @@ const APPS=[[/youtube|ইউটিউব/i,'YouTube','https://youtube.com'],[/ti
 APPS.push([/.+/,'Play Store-এ খুঁজুন','']);
 function linkBubble(text,url){const a=document.createElement('a');a.href=url;if(!url.startsWith('intent:'))a.target='_blank';a.textContent=text;a.className='m';a.style.cssText='display:block;color:var(--gold)';$('log').append(a);a.scrollIntoView()}
 async function draw_(prompt){
- const j=await(await fetch(API+'models?pageSize=200',{headers:{'x-goog-api-key':gkey}})).json();
- const m=(j.models||[]).map(x=>x.name).filter(n=>/gemini.*image/.test(n)).sort().reverse();if(!m.length)throw new Error('এই key-তে ইমেজ মডেল নেই।');
- const x=await fetch(API+m[0]+':generateContent',{method:'POST',signal:AbortSignal.timeout(90000),headers:{'Content-Type':'application/json','x-goog-api-key':gkey},body:JSON.stringify({contents:[{parts:[{text:prompt+'. High quality, detailed, professional lighting and composition.'}]}],generationConfig:{responseModalities:['TEXT','IMAGE']}})});
- const r=await x.json();if(!x.ok)throw new Error(x.status+' '+(r.error?.message||''));
- const p=r.candidates?.[0]?.content?.parts?.find(p=>p.inlineData);if(!p)throw new Error('ছবি তৈরি হয়নি।');
- const src='data:'+p.inlineData.mimeType+';base64,'+p.inlineData.data,i=new Image();i.src=src;i.style.cssText='max-width:100%;border-radius:14px';$('log').append(i);
- const a=document.createElement('a');a.href=src;a.download='rs-ai.png';a.textContent='⬇️ ডাউনলোড';a.style.cssText='display:block;color:var(--gold)';$('log').append(a);a.scrollIntoView();return 'ছবি তৈরি হয়েছে।'}
+ let en=prompt;try{en=await ask1(model,[{text:'Rewrite this as a short English image generation prompt. Reply with the prompt only: '+prompt}],()=>{})}catch(e){}
+ const x=await fetch('https://image.pollinations.ai/prompt/'+encodeURIComponent(en.slice(0,500))+'?width=1024&height=1024&seed='+Date.now()%100000,{signal:AbortSignal.timeout(90000)});
+ if(!x.ok||!(x.headers.get('content-type')||'').startsWith('image'))throw new Error('ছবির ফ্রি সার্ভিস এখন সাড়া দিচ্ছে না ('+x.status+')। একটু পরে আবার বলুন।');
+ const blob=await x.blob(),src=await new Promise(ok=>{const f=new FileReader();f.onload=()=>ok(f.result);f.readAsDataURL(blob)});
+ const i=new Image();i.src=src;i.style.cssText='max-width:100%;border-radius:14px';$('log').append(i);
+ const a=document.createElement('a');a.href=src;a.download='rs-ai.jpg';a.textContent='⬇️ ডাউনলোড';a.style.cssText='display:block;color:var(--gold)';$('log').append(a);a.scrollIntoView();return 'ছবি তৈরি হয়েছে।'}
 function command(t){
  if(/open|ওপেন|খোলো|খুলো|চালু করো/i.test(t)){const x=APPS.find(a=>a[0].test(t));if(x){const u=x[2]||'https://play.google.com/store/search?c=apps&q='+encodeURIComponent(t.replace(/open|the|ওপেন|খোলো|খুলো|চালু করো|দ্য|করো/gi,'').trim());const PK={YouTube:'com.google.android.youtube',Facebook:'com.facebook.katana',TikTok:'com.zhiliaoapp.musically',WhatsApp:'com.whatsapp',Telegram:'org.telegram.messenger',Instagram:'com.instagram.android',Messenger:'com.facebook.orca',Gmail:'com.google.android.gm',Maps:'com.google.android.apps.maps'};const go_=PK[x[1]]&&/android/i.test(navigator.userAgent)?'intent://'+u.slice(8)+'#Intent;scheme=https;package='+PK[x[1]]+';S.browser_fallback_url='+encodeURIComponent(u)+';end':u;location.href=go_;linkBubble('▶️ '+x[1]+' খুলতে চাপুন',go_);return x[1]+' খুলছি।'}}
  const a=t.match(/^(youtube|ইউটিউব|google|গুগল|map|ম্যাপ)\s+(.+)/i);
