@@ -115,9 +115,9 @@ async function send(img){
  if(live)state('','ভাবছি...');
  let r=!img&&command(t),said='';
  try{
-  if(!r&&!img&&/(ছবি|ইমেজ|image|logo|লোগো|পোস্টার)/i.test(t)&&/(বানা|তৈরি|আঁক|create|generate|make|draw)/i.test(t)){w.textContent='ছবি বানাচ্ছি...';r=await draw_(t)}
+  if(!r&&!img&&/(ছবি|ইমেজ|image|logo|লোগো|পোস্টার)/i.test(t)&&/(বানা|বানি|বানাও|তৈরি|তৈরী|আঁক|এঁকে|create|generate|make|draw|banao|baniye)/i.test(t)){w.textContent='ছবি বানাচ্ছি...';r=await draw_(t)}
   if(r){w.textContent=r;speak(r)}
-  else{r=await gem(img?[{text:t},{inlineData:img}]:[{text:t}],(d,all)=>{w.textContent=all;w.scrollIntoView();said+=d;const m=said.match(/^[\s\S]*[।?!\n]/);if(m){speak(m[0]);said=said.slice(m[0].length)}});w.textContent=r;speak(said)}
+  else{r=await gem(img?[{text:t},{inlineData:img}]:[{text:t}],(d,all)=>{w.textContent=all.replace(/\*\*/g,'');w.scrollIntoView();said+=d;const m=said.match(/^[\s\S]*[।?!\n]/);if(m){speak(m[0]);said=said.slice(m[0].length)}});w.textContent=r.replace(/\*\*/g,'');speak(said)}
   if(r.includes('```')){const b=document.createElement('button');b.textContent='📋 কোড কপি';const c=r.split('```')[1].replace(/^\w*\n/,'');b.onclick=()=>navigator.clipboard.writeText(c).then(()=>b.textContent='✅ কপি হয়েছে');w.after(b)}
   hist.push({role:'user',content:t},{role:'assistant',content:r});hist=hist.slice(-40);store('hist',hist);
  }catch(e){w.textContent=e.name==='TimeoutError'?'উত্তর আসতে দেরি হচ্ছে। VPN বন্ধ করে আবার পাঠান।':'সমস্যা: '+e.message}
