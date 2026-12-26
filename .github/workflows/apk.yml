@@ -81,7 +81,8 @@ jobs:
                     + "command=t=>{if(/open|ওপেন|খোলো|খুলো|চালু/i.test(t))return Android.openApp(t.replace(/open|the|ওপেন|খোলো|খুলো|চালু|করো|দাও|দ্য/gi,'').trim());return old(t)};"
                     + "command_ok=t=>/open|ওপেন|খোলো|খুলো|চালু/i.test(t);"
                     + "speak=t=>Android.speak(t);"
-                    + "$('mic').onclick=()=>Android.listen();})()", null);
+                    + "$('mic').onclick=()=>Android.listen();"
+                    + "document.addEventListener('click',e=>{const a=e.target.closest('a[download]');if(a&&a.href.startsWith('data:')){e.preventDefault();a.textContent=Android.saveImage(a.href)}},true);})()", null);
                 }
               });
               web.setWebChromeClient(new WebChromeClient() {
@@ -105,6 +106,21 @@ jobs:
                   i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "bn-BD");
                   try { startActivityForResult(i, 1); } catch (Exception e) {}
                 });
+              }
+
+              @JavascriptInterface public String saveImage(String data) {
+                if (android.os.Build.VERSION.SDK_INT < 29) return "এই ফোনে স্ক্রিনশট নিন";
+                try {
+                  byte[] bytes = android.util.Base64.decode(data.substring(data.indexOf(',') + 1), android.util.Base64.DEFAULT);
+                  String mime = data.substring(5, data.indexOf(';'));
+                  ContentValues v = new ContentValues();
+                  v.put("_display_name", "rs-ai-" + System.currentTimeMillis() + (mime.endsWith("jpeg") ? ".jpg" : ".png"));
+                  v.put("mime_type", mime);
+                  v.put("relative_path", "Pictures/RS AI");
+                  Uri uri = getContentResolver().insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+                  try (java.io.OutputStream o = getContentResolver().openOutputStream(uri)) { o.write(bytes); }
+                  return "✅ গ্যালারিতে সেভ হয়েছে";
+                } catch (Exception e) { return "সেভ হয়নি"; }
               }
 
               @JavascriptInterface public String openApp(String name) {
@@ -149,4 +165,3 @@ jobs:
         with:
           name: RS-AI-APK
           path: apk/app/build/outputs/apk/debug/app-debug.apk
-
