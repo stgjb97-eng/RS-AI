@@ -137,7 +137,7 @@ async function send(img){
  }catch(e){w.textContent=e.name==='TimeoutError'?'উত্তর আসতে দেরি হচ্ছে। VPN বন্ধ করে আবার পাঠান।':'সমস্যা: '+e.message}
  busy=false;listen();
 }
-const command_ok=t=>/open|ওপেন|খোলো|খুলো/i.test(t)&&APPS.some(a=>a[0].test(t))||/^(youtube|ইউটিউব|google|গুগল|map|ম্যাপ)\s+./i.test(t);
+let command_ok=t=>/open|ওপেন|খোলো|খুলো/i.test(t)&&APPS.some(a=>a[0].test(t))||/^(youtube|ইউটিউব|google|গুগল|map|ম্যাপ)\s+./i.test(t);
 function go(n){$('menu').classList.remove('on');document.querySelectorAll('nav button,section').forEach(x=>x.classList.remove('on'));document.querySelector('nav [data-t="'+n+'"]')?.classList.add('on');$(n).classList.add('on');$('bar').style.display=n==='chat'?'flex':'none'}
 $('send').onclick=()=>send();$('q').onkeydown=e=>{if(e.key==='Enter')send()};
 $('mic').onclick=()=>{
