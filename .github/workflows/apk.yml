@@ -47,6 +47,10 @@ jobs:
               <activity android:name=".MainActivity" android:exported="true" android:theme="@android:style/Theme.Black.NoTitleBar" android:configChanges="orientation|screenSize|keyboardHidden">
                 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
               </activity>
+              <service android:name=".RsControl" android:exported="true" android:label="RS AI ফোন কন্ট্রোল" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+                <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
+                <meta-data android:name="android.accessibilityservice" android:resource="@xml/rs_control"/>
+              </service>
               <service android:name=".KeepService" android:exported="false" android:foregroundServiceType="microphone|mediaProjection"/>
             </application>
           </manifest>
@@ -117,6 +121,11 @@ jobs:
             }
 
             class Bridge {
+              @JavascriptInterface public void openA11y() { startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
+              @JavascriptInterface public String ctl(String cmd, int id, String text, boolean ok) {
+                if (RsControl.self == null) return "Phone control is off. Tell the user to enable it from the menu.";
+                try { return RsControl.self.run(cmd, id, text, ok); } catch (Exception e) { return "failed"; }
+              }
               @JavascriptInterface public void startBg() { run(null); }
               @JavascriptInterface public void stopBg() { stopService(new Intent(MainActivity.this, KeepService.class)); }
               @JavascriptInterface public void stopShare() { run("unshare"); }
@@ -286,9 +295,42 @@ jobs:
             @Override public void onDestroy() { endShare(); super.onDestroy(); }
           }
           EOF
-      - name: Build
-        run: cd apk && gradle assembleDebug --no-daemon
-      - uses: actions/upload-artifact@v4
-        with:
-          name: RS-AI-APK
-          path: apk/app/build/outputs/apk/debug/app-debug.apk
+          mkdir -p apk/app/src/main/res/xml
+          cat > apk/app/src/main/res/xml/rs_control.xml <<'EOF'
+          <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+            android:accessibilityEventTypes="typeWindowStateChanged" android:accessibilityFeedbackType="feedbackGeneric"
+            android:canRetrieveWindowContent="true" android:canPerformGestures="true"/>
+          EOF
+          cat > apk/app/src/main/java/com/rsai/app/RsControl.java <<'EOF'
+          package com.rsai.app;
+          import android.accessibilityservice.AccessibilityService;
+          import android.accessibilityservice.GestureDescription;
+          import android.graphics.Path;
+          import android.graphics.Rect;
+          import android.os.Bundle;
+          import android.view.accessibility.AccessibilityEvent;
+          import android.view.accessibility.AccessibilityNodeInfo;
+          import java.util.ArrayList;
+
+          public class RsControl extends AccessibilityService {
+            static RsControl self;
+            final ArrayList<AccessibilityNodeInfo> nodes = new ArrayList<>();
+            @Override protected void onServiceConnected() { self = this; }
+            @Override public void onAccessibilityEvent(AccessibilityEvent e) {}
+            @Override public void onInterrupt() {}
+            @Override public void onDestroy() { self = null; super.onDestroy(); }
+
+            String label(AccessibilityNodeInfo n) {
+              CharSequence t = n.getText() != null ? n.getText() : n.getContentDescription();
+              return t == null ? "" : t.toString().trim();
+            }
+            String deep(AccessibilityNodeInfo n, int d) {
+              String s = label(n);
+              for (int i = 0; s.isEmpty() && d < 4 && i < n.getChildCount(); i++) { AccessibilityNodeInfo c = n.getChild(i); if (c != null) s = deep(c, d + 1); }
+              return s;
+            }
+            void walk(AccessibilityNodeInfo n, StringBuilder b) {
+              if (n == null || nodes.size() >= 80) return;
+              if (n.isVisibleToUser() && !n.isPassword() && (n.isClickable() || n.isEditable() || !label(n).isEmpty())) {
+                String s = deep(n, 0);
+                b.append(nodes.size()).append(n.isEditable() ? " [input] " : n.isClickable() ? " [button] " : " ").append(s.length()
