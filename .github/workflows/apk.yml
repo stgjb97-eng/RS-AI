@@ -32,6 +32,8 @@ jobs:
           cat > apk/app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
             <uses-permission android:name="android.permission.INTERNET"/>
+            <uses-permission android:name="android.permission.READ_CONTACTS"/>
+            <uses-permission android:name="android.permission.CALL_PHONE"/>
             <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
             <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
             <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"/>
@@ -126,6 +128,32 @@ jobs:
                 if (RsControl.self == null) return "Phone control is off. Tell the user to enable it from the menu.";
                 try { return RsControl.self.run(cmd, id, text, ok); } catch (Exception e) { return "failed"; }
               }
+              @JavascriptInterface public String callContact(String name) {
+                if (checkSelfPermission("android.permission.READ_CONTACTS") != android.content.pm.PackageManager.PERMISSION_GRANTED
+                    || checkSelfPermission("android.permission.CALL_PHONE") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                  runOnUiThread(() -> requestPermissions(new String[]{"android.permission.READ_CONTACTS", "android.permission.CALL_PHONE"}, 5));
+                  return "কন্ট্যাক্ট ও ফোনের অনুমতি দিন, তারপর আবার বলুন";
+                }
+                String want = name.trim().toLowerCase();
+                LinkedHashMap<String, String> exact = new LinkedHashMap<>(), part = new LinkedHashMap<>();
+                try (android.database.Cursor c = getContentResolver().query(android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                    new String[]{"display_name", "data1"}, null, null, "is_super_primary DESC")) {
+                  while (c != null && c.moveToNext()) {
+                    String n = c.getString(0), num = c.getString(1);
+                    if (n == null || num == null || want.isEmpty()) continue;
+                    if (n.trim().toLowerCase().equals(want)) exact.putIfAbsent(n, num);
+                    else if (n.toLowerCase().contains(want)) part.putIfAbsent(n, num);
+                  }
+                }
+                Map<String, String> found = exact.isEmpty() ? part : exact;
+                if (found.isEmpty()) return name + " নামে কোনো কন্ট্যাক্ট পাইনি";
+                if (found.size() > 1) return "একাধিক কন্ট্যাক্ট: " + found.keySet();
+                Map.Entry<String, String> e = found.entrySet().iterator().next();
+                try { startActivity(new Intent(Intent.ACTION_CALL, Uri.parse("tel:" + Uri.encode(e.getValue()))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
+                catch (Exception x) { return "কল দেওয়া যায়নি"; }
+                return e.getKey() + "-কে কল দিচ্ছি";
+              }
+
               @JavascriptInterface public void startBg() { run(null); }
               @JavascriptInterface public void stopBg() { stopService(new Intent(MainActivity.this, KeepService.class)); }
               @JavascriptInterface public void stopShare() { run("unshare"); }
