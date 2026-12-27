@@ -235,9 +235,12 @@ requestAnimationFrame(frame);
 <script>
 (()=>{
 let nick=load('nick','');
+const gname=()=>window.Android?.accountName?.()||'';
+if(gname()&&!load('nickman',false)){nick=gname();store('nick',nick)}
 const p=document.querySelector('#hero p'),show=()=>p.textContent=(nick?nick+', ':'')+'আমি RS AI';show();
+window.rsName=()=>{const g=gname();if(g&&!load('nickman',false)){nick=g;store('nick',g);show();$('nkp').classList.remove('on')}};
 if(!nick)askBox('👤 আপনার ডাকনাম কী?','',v=>{nick=v;store('nick',v);show()});
-const b=document.createElement('button');b.textContent='👤 ডাকনাম বদলান';b.onclick=()=>{$('menu').classList.remove('on');askBox('👤 ডাকনাম বদলান',nick,v=>{nick=v;store('nick',v);show()})};$('menu').append(b);
+const b=document.createElement('button');b.textContent='👤 ডাকনাম বদলান';b.onclick=()=>{$('menu').classList.remove('on');askBox('👤 ডাকনাম বদলান',nick,v=>{nick=v;store('nick',v);store('nickman',true);show()})};$('menu').append(b);
 const f=window.fetch;window.fetch=(u,o)=>{if(o?.body&&String(u).includes('GenerateContent')){const j=JSON.parse(o.body),x=j.systemInstruction?.parts[0];if(x){x.text=x.text.replace('ব্যবহারকারীর নাম ARAFAT।',nick?'ব্যবহারকারীর ডাকনাম '+nick+'।':'')+' ব্যবহারকারী যে ভাষায় লেখে বা বলে, সেই ভাষাতেই উত্তর দাও।';o={...o,body:JSON.stringify(j)}}}return f(u,o)};
 if(window.Android){
  command_ok=t=>/open|ওপেন|খোলো|খুলো|খুলে|চালু/i.test(t);
@@ -328,7 +331,7 @@ $('mic').onclick=async()=>{
   outC=new AudioContext();inC=new AudioContext({sampleRate:16000});
   mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
   node=inC.createScriptProcessor(2048,1,1);inC.createMediaStreamSource(mic).connect(node);node.connect(inC.destination);
-  const send=f=>{if(ws?.readyState!==1)return;const p=new Int16Array(f.length);f.forEach((v,i)=>p[i]=Math.max(-1,Math.min(1,v))*32767);ws.send(JSON.stringify({realtimeInput:{audio:{data:b64(p.buffer),mimeType:'audio/pcm;rate=16000'}}}))};
+  let gain=1;const send=raw=>{if(ws?.readyState!==1)return;let pk=0;for(const v of raw)pk=Math.max(pk,Math.abs(v));if(pk>.01)gain=Math.min(3.5,.6*gain+.4*Math.max(1,.5/pk));const f=raw.map(v=>v*gain);const p=new Int16Array(f.length);f.forEach((v,i)=>p[i]=Math.max(-1,Math.min(1,v))*32767);ws.send(JSON.stringify({realtimeInput:{audio:{data:b64(p.buffer),mimeType:'audio/pcm;rate=16000'}}}))};
   node.onaudioprocess=e=>voiceGate(e.inputBuffer.getChannelData(0),send);
   outC.an=outC.createAnalyser();outC.an.fftSize=512;outC.an.connect(outC.destination);window.outAn=outC.an;
   connect(0);
@@ -373,7 +376,7 @@ nav #mic.listen{border-color:#3fd8ff}nav #mic.talk{border-color:#ff5cc8}
 <div class="vc"><b>আপনার কণ্ঠ যোগ করুন</b><small>শান্ত জায়গায় ২০ সেকেন্ড নিচের লেখাটা স্বাভাবিক গলায় পড়ুন।</small>
 <p class="vq">আমার নাম আরাফাত। আমি গেম খেলতে আর ভিডিও বানাতে ভালোবাসি। আজকের দিনটা কেমন যাবে, সেটা নিয়ে ভাবছি। আমার কথা শুনলে তুমি উত্তর দেবে।</p>
 <div class="vbar"><i></i></div><button id="vrec">রেকর্ড শুরু করুন</button><label class="vup">রেকর্ড করা ফাইল আপলোড করুন<input type="file" id="vfile" accept="audio/*" hidden></label><small>ফাইলে শুধু আপনার গলা থাকবে, অন্তত ১০ সেকেন্ড।</small><p id="vmsg" role="status"></p></div>
-<small style="text-align:center;margin-bottom:10px">সংস্করণ ১৬</small><div class="vc"><b>মিল যাচাই</b><input type="range" id="vth" min="0.3" max="0.7" step="0.02"><div class="vr"><small>সহজ</small><small>কড়া</small></div></div>
+<div class="vc"><b>মিল যাচাই</b><input type="range" id="vth" min="0.3" max="0.7" step="0.02"><div class="vr"><small>সহজ</small><small>কড়া</small></div></div>
 </div>
 <script>
 (()=>{
@@ -386,19 +389,19 @@ async function embed(a){const{p,m}=await loadNet(),o=await m(await p(a)),v=Array
 window.voiceGate=(f,send)=>{const r=rms(f);lvl=Math.max(lvl,r);
  if(!load('vlock',false))return send(f);
  if(!prof){state('listen','আগে আপনার ভয়েস রেকর্ড করুন');return}
- const c=f.slice();if(r>.015)quiet=0;else quiet++;
- if(!buf.length){if(r<=.015){pre=[...pre,c].slice(-2);return}buf=[...pre,c];pre=[];return}
+ const c=f.slice();if(r>.008)quiet=0;else quiet++;
+ if(!buf.length){if(r<=.008){pre=[...pre,c].slice(-4);return}buf=[...pre,c];pre=[];return}
  buf.push(c);if(quiet<6&&buf.length<80)return;
- const chunks=buf;buf=[];if(chunks.length<13)return;
+ const chunks=buf;buf=[];if(chunks.length<8)return;
  chain=chain.then(async()=>{const v=await embed(join(chunks)),sim=v.reduce((t,x,i)=>t+x*prof[i],0);
-  if(sim>=load('vth2',.5)){chunks.forEach(send);for(let i=0;i<8;i++)send(new Float32Array(2048))}else state('listen','অন্য গলা, শুনছি না (মিল '+Math.round(sim*100)+'%)')}).catch(()=>state('listen','ভয়েস চেনার মডেল লোড হয়নি, নেট দেখুন'))};
+  if(sim>=load('vth2',.42)){chunks.forEach(send);for(let i=0;i<8;i++)send(new Float32Array(2048))}else state('listen','অন্য গলা, শুনছি না (মিল '+Math.round(sim*100)+'%)')}).catch(()=>state('listen','ভয়েস চেনার মডেল লোড হয়নি, নেট দেখুন'))};
 const data=new Float32Array(512);
 (function loop(){requestAnimationFrame(loop);if(window.outAn&&$('mic').className==='talk'){outAn.getFloatTimeDomainData(data);lvl=Math.max(lvl,rms(data))}
  const v=$('mic').className?Math.min(1,lvl*7):0;document.querySelectorAll('#wave i').forEach((b,i)=>b.style.height=[9,21,34,21,9][i]+v*[14,24,30,24,14][i]*(.8+Math.random()*.2)+'px');lvl*=.8})();
 const say=t=>$('vmsg').textContent=t,meter=v=>$('vp').querySelector('.vbar i').style.width=v+'%';
 const busy=b=>{$('vrec').disabled=$('vfile').disabled=b};
 async function ready(){say('মডেল প্রস্তুত হচ্ছে… (প্রথমবার প্রায় ২৫ MB)');try{await loadNet();return true}catch(e){say('মডেল নামেনি। ইন্টারনেট দেখে আবার চেষ্টা করুন। ('+e.message+')');return false}}
-async function enroll(chunks){const voiced=chunks.filter(x=>rms(x)>.01).slice(0,400);
+async function enroll(chunks){const voiced=chunks.filter(x=>rms(x)>.006).slice(0,400);
  if(voiced.length<40)return say('পরিষ্কার কথা খুব কম পেয়েছি। আরেকটু জোরে বা লম্বা রেকর্ড দিন।');
  say('গলা যাচাই হচ্ছে…');try{prof=await embed(join(voiced));store('vp2',prof);store('vlock',true);$('vlock').checked=true;say('আপনার কণ্ঠ সেভ হয়েছে। ভয়েস লক চালু।');$('vlock').dispatchEvent(new Event('change'))}catch(e){say('কণ্ঠ সেভ হয়নি: '+e.message)}}
 $('vrec').onclick=async()=>{rsStop();busy(true);if(await ready())try{
@@ -409,7 +412,7 @@ $('vfile').onchange=async()=>{const file=$('vfile').files[0];if(!file)return;rsS
 if(load('vlock',false))loadNet().catch(()=>{});
 $('vlock').onchange=()=>{if($('vlock').checked&&!prof){$('vlock').checked=false;$('vmsg').textContent='আগে আপনার ভয়েস রেকর্ড করুন।';return}store('vlock',$('vlock').checked);$('vmsg').textContent=$('vlock').checked?'অন: শুধু আপনার কথা শুনবে।':'অফ: যে কেউ কথা বললে শুনবে।'};$('vth').onchange=()=>store('vth2',+$('vth').value);
 $('vx').onclick=()=>$('vp').classList.remove('on');
-const b=document.createElement('button');b.textContent='🎙️ আমার ভয়েস রেকর্ড করুন';b.onclick=()=>{$('menu').classList.remove('on');$('vlock').checked=load('vlock',false);$('vth').value=load('vth2',.5);$('vp').classList.add('on')};$('menu').insertBefore(b,$('close').nextSibling);
+const b=document.createElement('button');b.textContent='🎙️ আমার ভয়েস রেকর্ড করুন';b.onclick=()=>{$('menu').classList.remove('on');$('vlock').checked=load('vlock',false);$('vth').value=load('vth2',.42);$('vp').classList.add('on')};$('menu').insertBefore(b,$('close').nextSibling);
 })();
 </script>
 <style>
@@ -550,7 +553,7 @@ function draw_list(){
  list.append(el('small','',all.length?'আগের চ্যাট':'এখনো কোনো চ্যাট নেই'));
  for(const c of all){const r=el('div','ci'+(c.id===cur?' cur':'')),a=el('button','ct',c.title),d=el('button','cd','🗑');d.setAttribute('aria-label','মুছুন');
   a.onclick=()=>open_chat(c.id);
-  d.onclick=()=>{if(busy||!confirm('"'+c.title+'" চ্যাটটা মুছবেন?'))return;gone[c.id]=Date.now();chats=chats.filter(y=>y.id!==c.id);
+  d.onclick=async()=>{if(busy||!await rsConfirm('"'+c.title+'" চ্যাটটা মুছবেন?'))return;gone[c.id]=Date.now();chats=chats.filter(y=>y.id!==c.id);
    if(c.id===cur){cur=uid();hist=[];try{localStorage.setItem('hist','[]')}catch(e){}show()}keep();draw_list();later()};
   r.append(a,d);list.append(r)}}
 
@@ -565,7 +568,7 @@ acc.append(who,inb,syn,out);
 if(A?.getRead){
  const m=card('মেসেজ');
  toggle(m,'মেসেজ পড়ে শোনাও','নতুন মেসেজ এলে মেয়ের কণ্ঠে পড়বে',A.getRead(),v=>A.setRead(v));
- toggle(m,'অটো রিপ্লাই','১০ মিনিট উত্তর না দিলে নিজে থেকে রিপ্লাই',A.getReply(),v=>A.setReply(v));
+ toggle(m,'অটো রিপ্লাই','২০ সেকেন্ড উত্তর না দিলে নিজে থেকে রিপ্লাই',A.getReply(),v=>A.setReply(v));
  const t=el('button','','🔊 কণ্ঠ পরীক্ষা করুন');t.onclick=()=>A.testVoice();m.append(t)}
 const talk=card('কথা');
 toggle(talk,'উত্তর পড়ে শোনাও','চ্যাটের উত্তর মুখে বলবে',cfg.voice,v=>{cfg.voice=v;$('s_voice').checked=v;store('cfg',cfg);A?.setTalk?.(v)});
@@ -760,6 +763,38 @@ const t=document.createElement('button');t.id='tg';t.setAttribute('aria-label','
 t.innerHTML='<svg class="ic" viewBox="0 0 24 24"><path d="M3 11l18-8-4 18-6-5-3 4v-6l9-7-11 6z"/></svg>';t.onclick=open;
 document.querySelector('body>header img').before(t);
 try{if(+localStorage.getItem('rs_bigup')<BIG_UPDATE){localStorage.setItem('rs_bigup',BIG_UPDATE);setTimeout(open,3000)}}catch(e){}
+})();
+</script>
+<style>
+#vp,#memp,#key,#oa{background:#0e1117!important;padding:16px 16px 40px!important}
+#vp h2,#memp h2,#key h2,#oa h2{font-size:19px;font-weight:600;margin:12px 0 16px;letter-spacing:0}
+#vp .vh{background:none;border:0;box-shadow:none;border-radius:0;padding:4px 0 14px}
+#vp .vc{background:#161a22;border:1px solid #252b36;border-radius:14px;padding:16px;box-shadow:none}
+#vp .vq{background:#0e1117;border:1px solid #252b36;border-radius:10px;font-size:15px;line-height:1.7}
+#vp button,#vp .vup,#memp button,#key button,#oa button,#nkp button{min-height:46px;border-radius:10px!important;border:1px solid #2d3441!important;background:#1b202a!important;color:#e8eaf0!important;box-shadow:none!important;font-weight:500;font-size:15px}
+#vp #vrec,#key #ksave,#nkp #nko,#vrec{background:#2563eb!important;border-color:#2563eb!important;color:#fff!important}
+#vp #vx{width:40px;min-height:40px;margin:0}
+#key input,#oa input,#oa select,#memp textarea,#memp input,#nkp input{background:#161a22!important;border:1px solid #2d3441!important;border-radius:10px!important;box-shadow:none!important;min-height:46px}
+#ml div{border:1px solid #252b36!important;background:#161a22;border-radius:10px!important;box-shadow:none!important}
+#nkp>*{box-shadow:none!important}
+.dlg{position:fixed;inset:0;z-index:30;background:#000a;display:flex;align-items:center;justify-content:center;padding:24px}
+.dlg>div{width:100%;max-width:340px;background:#161a22;border:1px solid #2d3441;border-radius:16px;padding:20px}
+.dlg p{margin:0 0 18px;line-height:1.6;overflow-wrap:anywhere;white-space:pre-wrap}
+.dlg nav,.dlg span{display:flex;gap:10px;justify-content:flex-end}
+.dlg button{min-width:96px;min-height:42px;border-radius:10px;border:1px solid #2d3441;background:#1b202a;color:#e8eaf0}
+.dlg button.ok{background:#2563eb;border-color:#2563eb;color:#fff}
+</style>
+<script>
+(()=>{
+function box(msg,cancel){return new Promise(done=>{
+ const d=document.createElement('div');d.className='dlg';d.innerHTML='<div role="dialog" aria-modal="true"><p></p><span></span></div>';
+ d.querySelector('p').textContent=msg;
+ const add=(t,c,v)=>{const b=document.createElement('button');b.textContent=t;b.className=c;b.onclick=()=>{d.remove();done(v)};d.querySelector('span').append(b)};
+ if(cancel)add('বাতিল','',false);add('ঠিক আছে','ok',true);
+ d.onclick=e=>{if(e.target===d){d.remove();done(false)}};document.body.append(d)})}
+window.rsConfirm=m=>box(m,true);window.alert=m=>{box(String(m),false)};
+const back=window.rsBack;window.rsBack=()=>{const d=document.querySelector('.dlg');if(d){d.click();return true}return back?back():false};
+const acc=window.rsAccount;window.rsAccount=()=>{acc?.();window.rsName?.()};
 })();
 </script>
 </body></html>
