@@ -223,6 +223,10 @@ jobs:
                 com.google.android.gms.auth.api.signin.GoogleSignInAccount a = com.google.android.gms.auth.api.signin.GoogleSignIn.getLastSignedInAccount(MainActivity.this);
                 return a == null || a.getEmail() == null ? "" : a.getEmail();
               }
+              @JavascriptInterface public String accountName() {
+                com.google.android.gms.auth.api.signin.GoogleSignInAccount a = com.google.android.gms.auth.api.signin.GoogleSignIn.getLastSignedInAccount(MainActivity.this);
+                return a == null || a.getDisplayName() == null ? "" : a.getDisplayName();
+              }
               @JavascriptInterface public void signIn() { runOnUiThread(() -> google()); }
               @JavascriptInterface public void signOut() { runOnUiThread(() -> client().signOut()); }
               @JavascriptInterface public void driveToken(boolean ask) { token(ask); }
