@@ -54,6 +54,9 @@ jobs:
                 <meta-data android:name="android.accessibilityservice" android:resource="@xml/rs_control"/>
               </service>
               <service android:name=".KeepService" android:exported="false" android:foregroundServiceType="microphone|mediaProjection"/>
+              <service android:name=".RsNotify" android:exported="true" android:label="RS AI মেসেজ সহকারী" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+                <intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter>
+              </service>
             </application>
           </manifest>
           EOF
@@ -120,6 +123,19 @@ jobs:
                 }
               });
               web.loadUrl(SITE);
+            }
+
+            @Override protected void onResume() {
+              super.onResume();
+              String on = android.provider.Settings.Secure.getString(getContentResolver(), "enabled_notification_listeners");
+              SharedPreferences p = getSharedPreferences("rs_inbox", 0);
+              if (on == null || !on.contains(getPackageName() + "/")) {
+                if (!p.getBoolean("asked", false)) { p.edit().putBoolean("asked", true).apply(); startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")); }
+                return;
+              }
+              String log = p.getString("new", "");
+              if (log.isEmpty()) return;
+              web.postDelayed(() -> { if (tts.speak("স্যার, নতুন বার্তা। " + log, TextToSpeech.QUEUE_ADD, null, "inbox") == TextToSpeech.SUCCESS) p.edit().remove("new").apply(); }, 2000);
             }
 
             class Bridge {
@@ -230,6 +246,76 @@ jobs:
             }
 
             @Override protected void onDestroy() { page = null; stopService(new Intent(this, KeepService.class)); tts.shutdown(); super.onDestroy(); }
+          }
+          EOF
+          cat > apk/app/src/main/java/com/rsai/app/RsNotify.java <<'EOF'
+          package com.rsai.app;
+          import android.app.*;
+          import android.content.*;
+          import android.os.*;
+          import android.service.notification.*;
+          import android.speech.tts.TextToSpeech;
+          import java.util.*;
+
+          public class RsNotify extends NotificationListenerService {
+            static final long WAIT = 10 * 60 * 1000L, QUIET = 6 * 60 * 60 * 1000L;
+            static final String MAIL = "com.google.android.gm";
+            static final List<String> CHAT = Arrays.asList("com.whatsapp", "com.whatsapp.w4b", "com.facebook.orca", "org.telegram.messenger", "com.google.android.apps.messaging", "com.samsung.android.messaging", "com.imo.android.imoim");
+            static final String REPLY = "হ্যালো, আমি স্যারের অ্যাসিস্ট্যান্ট। স্যার এখন উত্তর দিতে পারছেন না। কিছু বলার থাকলে আমাকে বলুন, আমি স্যারকে জানিয়ে দেব।";
+            final Handler h = new Handler(Looper.getMainLooper());
+            final Map<String, Runnable> pending = new HashMap<>();
+            final Map<String, Long> replied = new HashMap<>();
+            final Map<String, String> seen = new HashMap<>();
+            TextToSpeech tts;
+
+            @Override public void onCreate() {
+              super.onCreate();
+              tts = new TextToSpeech(this, s -> { if (s == TextToSpeech.SUCCESS) tts.setLanguage(new Locale("bn", "BD")); });
+            }
+
+            @Override public void onNotificationPosted(StatusBarNotification n) {
+              String pkg = n.getPackageName();
+              boolean mail = MAIL.equals(pkg);
+              Notification x = n.getNotification();
+              if ((!mail && !CHAT.contains(pkg)) || (x.flags & (Notification.FLAG_GROUP_SUMMARY | Notification.FLAG_ONGOING_EVENT)) != 0) return;
+              CharSequence who = x.extras.getCharSequence(Notification.EXTRA_TITLE), msg = x.extras.getCharSequence(Notification.EXTRA_TEXT);
+              if (who == null || msg == null) return;
+              String key = n.getKey();
+              Parcelable[] all = x.extras.getParcelableArray(Notification.EXTRA_MESSAGES);
+              if (all != null && all.length > 0 && ((Bundle) all[all.length - 1]).getCharSequence("sender") == null) { cancel(key); return; }
+              if (msg.toString().equals(seen.put(key, msg.toString()))) return;
+              if (msg.toString().matches("(?is).*(otp|code|pin|password|কোড|পিন).*")) return;
+              String line = who + (mail ? " এর মেইল: " : " এর মেসেজ: ") + msg;
+              SharedPreferences p = getSharedPreferences("rs_inbox", 0);
+              String log = p.getString("new", "") + line + "\n";
+              p.edit().putString("new", log.substring(Math.max(0, log.length() - 2000))).apply();
+              tts.speak(line, TextToSpeech.QUEUE_ADD, null, "n");
+
+              if (mail || x.extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION) || x.actions == null) return;
+              String id = pkg + "|" + who;
+              Long last = replied.get(id);
+              if (pending.containsKey(key) || (last != null && System.currentTimeMillis() - last < QUIET)) return;
+              for (Notification.Action a : x.actions) {
+                RemoteInput[] in = a.getRemoteInputs();
+                if (in == null || in.length == 0) continue;
+                Runnable r = () -> {
+                  pending.remove(key);
+                  Intent i = new Intent();
+                  Bundle b = new Bundle();
+                  for (RemoteInput ri : in) b.putCharSequence(ri.getResultKey(), REPLY);
+                  RemoteInput.addResultsToIntent(in, i, b);
+                  try { a.actionIntent.send(this, 0, i); replied.put(id, System.currentTimeMillis()); } catch (PendingIntent.CanceledException e) {}
+                };
+                pending.put(key, r);
+                h.postDelayed(r, WAIT);
+                return;
+              }
+            }
+
+            void cancel(String key) { Runnable r = pending.remove(key); if (r != null) h.removeCallbacks(r); }
+            @Override public void onNotificationRemoved(StatusBarNotification n) { cancel(n.getKey()); seen.remove(n.getKey()); }
+            @Override public void onListenerDisconnected() { h.removeCallbacksAndMessages(null); pending.clear(); }
+            @Override public void onDestroy() { h.removeCallbacksAndMessages(null); if (tts != null) tts.shutdown(); super.onDestroy(); }
           }
           EOF
           cat > apk/app/src/main/java/com/rsai/app/KeepService.java <<'EOF'
