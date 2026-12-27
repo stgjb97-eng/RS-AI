@@ -371,6 +371,24 @@ jobs:
               dispatchGesture(new GestureDescription.Builder().addStroke(new GestureDescription.StrokeDescription(p, 0, ms)).build(), null, null);
             }
 
+            AccessibilityNodeInfo find(AccessibilityNodeInfo n, String want) {
+              if (n == null) return null;
+              String s = (String.valueOf(n.getText()) + " " + String.valueOf(n.getContentDescription())).toLowerCase();
+              boolean hit;
+              if (want.equals("latest")) hit = s.matches("(?s).*(\\d:\\d\\d|second|minute).*");
+              else {
+                String[] t = want.split(":");
+                int m = 0, sec = 0;
+                try { m = Integer.parseInt(t[0].trim()); sec = Integer.parseInt(t[t.length - 1].trim()); } catch (Exception e) { return null; }
+                String words = (m > 0 ? m + " minutes? ?,? ?" : "") + sec + " seconds?";
+                hit = s.matches("(?s).*(?<![\\d:])0?" + m + ":" + String.format(java.util.Locale.US, "%02d", sec) + "(?![\\d:]).*")
+                   || s.matches("(?s).*(?<!\\d" + (m == 0 ? "|minute |minutes " : "") + ")(?<!minute, |minutes, )" + words + ".*");
+              }
+              if (hit && n.isVisibleToUser()) return n;
+              for (int i = 0; i < n.getChildCount(); i++) { AccessibilityNodeInfo r = find(n.getChild(i), want); if (r != null) return r; }
+              return null;
+            }
+
             synchronized String run(String cmd, int id, String text, boolean ok) {
               AccessibilityNodeInfo root = getRootInActiveWindow();
               if (root == null) return "No screen available";
@@ -384,6 +402,13 @@ jobs:
                 boolean up = text.equals("up");
                 swipe(w / 2, ht * (up ? 0.35f : 0.7f), w / 2, ht * (up ? 0.7f : 0.35f), 300); return "done";
               }
+              if (cmd.equals("video")) {
+                AccessibilityNodeInfo v = find(root, text.trim().toLowerCase());
+                if (v == null) return "No video with duration " + text + " visible. Make sure the picker is open, or scroll and try again.";
+                Rect q = new Rect(); v.getBoundsInScreen(q);
+                swipe(q.centerX(), q.centerY(), q.centerX(), q.centerY(), 80);
+                return "video selected";
+              }
               if (id < 0 || id >= nodes.size()) return "Unknown element, read the screen again";
               AccessibilityNodeInfo n = nodes.get(id);
               if (!n.refresh()) return "Screen changed, read it again";
@@ -391,9 +416,12 @@ jobs:
                 Bundle a = new Bundle(); a.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
                 return n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, a) ? "typed" : "could not type";
               }
+              String name = deep(n, 0).toLowerCase();
+              boolean publish = text.equals("uploadok") && pkg.contains("youtube") && name.matches("upload( short| video)?|আপলোড( করুন)?");
+              if (publish) ok = true;
               if (!ok && deep(n, 0).toLowerCase().matches("(upload|upload short|upload video|publish|post|share|send|delete|remove|pay|buy|confirm|পোস্ট|পাঠান|আপলোড|আপলোড করুন|মুছুন)")) return "CONFIRM";
               for (AccessibilityNodeInfo p = n; p != null; p = p.getParent())
-                if (p.isClickable()) return p.performAction(AccessibilityNodeInfo.ACTION_CLICK) ? "tapped" : "tap failed";
+                if (p.isClickable()) return p.performAction(AccessibilityNodeInfo.ACTION_CLICK) ? (publish ? "uploaded" : "tapped") : "tap failed";
               Rect r = new Rect(); n.getBoundsInScreen(r); swipe(r.centerX(), r.centerY(), r.centerX(), r.centerY(), 60); return "tapped";
             }
           }
