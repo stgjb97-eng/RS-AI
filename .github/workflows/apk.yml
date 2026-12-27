@@ -49,10 +49,6 @@ jobs:
               <activity android:name=".MainActivity" android:exported="true" android:theme="@android:style/Theme.Black.NoTitleBar" android:configChanges="orientation|screenSize|keyboardHidden">
                 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
               </activity>
-              <service android:name=".RsControl" android:exported="true" android:label="RS AI ফোন কন্ট্রোল" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
-                <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
-                <meta-data android:name="android.accessibilityservice" android:resource="@xml/rs_control"/>
-              </service>
               <service android:name=".KeepService" android:exported="false" android:foregroundServiceType="microphone|mediaProjection"/>
             </application>
           </manifest>
