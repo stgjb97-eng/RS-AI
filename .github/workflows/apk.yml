@@ -32,6 +32,8 @@ jobs:
           cat > apk/app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
             <uses-permission android:name="android.permission.INTERNET"/>
+            <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+            <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
             <queries>
               <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
               <intent><action android:name="android.intent.action.TTS_SERVICE"/></intent>
@@ -69,6 +71,9 @@ jobs:
               web.getSettings().setJavaScriptEnabled(true);
               web.getSettings().setDomStorageEnabled(true);
               web.addJavascriptInterface(new Bridge(), "Android");
+              web.getSettings().setMediaPlaybackRequiresUserGesture(false);
+              if (checkSelfPermission("android.permission.RECORD_AUDIO") != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                requestPermissions(new String[]{"android.permission.RECORD_AUDIO"}, 3);
               web.setWebViewClient(new WebViewClient() {
                 @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                   String u = r.getUrl().toString();
@@ -81,11 +86,16 @@ jobs:
                     + "command=t=>{if(/open|ওপেন|খোলো|খুলো|চালু/i.test(t))return Android.openApp(t.replace(/open|the|ওপেন|খোলো|খুলো|চালু|করো|দাও|দ্য/gi,'').trim());return old(t)};"
                     + "command_ok=t=>/open|ওপেন|খোলো|খুলো|চালু/i.test(t);"
                     + "speak=t=>Android.speak(t);"
-                    + "$('mic').onclick=()=>Android.listen();"
-                    + "document.addEventListener('click',e=>{const a=e.target.closest('a[download]');if(a&&a.href.startsWith('data:')){e.preventDefault();a.textContent=Android.saveImage(a.href)}},true);})()", null);
+                                        + "document.addEventListener('click',e=>{const a=e.target.closest('a[download]');if(a&&a.href.startsWith('data:')){e.preventDefault();a.textContent=Android.saveImage(a.href)}},true);})()", null);
                 }
               });
               web.setWebChromeClient(new WebChromeClient() {
+                @Override public void onPermissionRequest(PermissionRequest p) {
+                  runOnUiThread(() -> {
+                    if (SITE.startsWith(p.getOrigin().toString())) p.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+                    else p.deny();
+                  });
+                }
                 @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
                   files = cb;
                   startActivityForResult(p.createIntent(), 2);
