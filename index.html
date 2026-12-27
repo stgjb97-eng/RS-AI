@@ -277,7 +277,7 @@ function quiet(){playing.forEach(x=>{try{x.stop()}catch(e){}});playing=[];next=0
 function stop(msg){on=false;window.Android?.stopBg?.();const w=ws;ws=null;w?.close();node?.disconnect();mic?.getTracks().forEach(t=>t.stop());quiet();inC?.close();outC?.close();inC=outC=node=mic=null;state('',msg||'ভয়েস বন্ধ')}
 function play(data){const r=atob(data),n=r.length/2,buf=outC.createBuffer(1,n,24000),f=buf.getChannelData(0);
  for(let i=0;i<n;i++){let v=r.charCodeAt(2*i)|r.charCodeAt(2*i+1)<<8;f[i]=(v>32767?v-65536:v)/32768}
- const s=outC.createBufferSource();s.buffer=buf;s.connect(outC.destination);next=Math.max(next,outC.currentTime);s.start(next);next+=buf.duration;
+ const s=outC.createBufferSource();s.buffer=buf;s.connect(outC.an||outC.destination);next=Math.max(next,outC.currentTime);s.start(next);next+=buf.duration;
  playing.push(s);state('talk','RS AI বলছে...');s.onended=()=>{playing=playing.filter(x=>x!==s);if(on&&!playing.length)state('listen','শুনছি...')}}
 let opened=false;
 const WANT=/open|ওপেন|খোলো|খুলো|খুলে|চালু/i,known=t=>WANT.test(t)&&APPS.find(a=>a[2]&&a[0].test(t));
@@ -289,7 +289,7 @@ function connect(i){
  w.onopen=()=>w.send(JSON.stringify({setup:{model:'models/'+MODELS[i],contextWindowCompression:{slidingWindow:{}},tools:[{functionDeclarations:[{name:'open_app',description:'Open an installed app on the phone when the user asks.',parameters:{type:'OBJECT',properties:{name:{type:'STRING',description:'App name in English, e.g. YouTube, Facebook, Free Fire'}},required:['name']}}]}],generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:VOICE}}}},
   systemInstruction:{parts:[{text:cfg.sys+' সবসময় বাংলায়, মিষ্টি ও স্বাভাবিকভাবে ছোট করে কথা বলো। তোমার নাম RS AI। কে তোমাকে বানিয়েছে জিজ্ঞেস করলে বলবে: আমাকে বানিয়েছে ARAFAT ভাই। কখনো বলবে না যে Google বানিয়েছে। তুমি প্রাণবন্ত, মিষ্টি মেয়ে কণ্ঠের বন্ধু। অনুভূতি দিয়ে কথা বলো: খুশির খবরে উচ্ছ্বাস আর হালকা হাসি, মন খারাপের কথায় নরম ও ধীর গলা, মজার কথায় দুষ্টুমি। রোবটের মতো একঘেয়ে সুরে বলবে না। অ্যাপ খুলতে বললে অবশ্যই open_app টুল ব্যবহার করবে, কখনো বলবে না যে তোমার অ্যাপ খোলার ক্ষমতা নেই। ব্যবহারকারীর ডাকনাম '+load('nick','')+'। '+(mems.length?'মনে রাখো: '+mems.join('; '):'')}]},inputAudioTranscription:{},outputAudioTranscription:{}}}));
  w.onmessage=async e=>{const j=JSON.parse(typeof e.data==='string'?e.data:await e.data.text());if(ws!==w)return;
-  if(j.setupComplete){ready=true;state('listen','শুনছি... (v5)')}
+  if(j.setupComplete){ready=true;state('listen','শুনছি...')}
   if(j.toolCall)opened=true;
   if(j.toolCall)w.send(JSON.stringify({toolResponse:{functionResponses:j.toolCall.functionCalls.map(x=>{const n=x.args?.name||'';let r;if(window.Android)r=Android.openApp(n);else r=command('open '+n)||'পারিনি';bubble(r);return{id:x.id,name:x.name,response:{result:r}}})}}));
   const c=j.serverContent;if(!c)return;
@@ -310,8 +310,9 @@ $('mic').onclick=async()=>{
   outC=new AudioContext();inC=new AudioContext({sampleRate:16000});
   mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
   node=inC.createScriptProcessor(2048,1,1);inC.createMediaStreamSource(mic).connect(node);node.connect(inC.destination);
-  node.onaudioprocess=e=>{if(ws?.readyState!==1)return;const f=e.inputBuffer.getChannelData(0),p=new Int16Array(f.length);f.forEach((v,i)=>p[i]=Math.max(-1,Math.min(1,v))*32767);
-   ws.send(JSON.stringify({realtimeInput:{audio:{data:b64(p.buffer),mimeType:'audio/pcm;rate=16000'}}}))};
+  const send=f=>{if(ws?.readyState!==1)return;const p=new Int16Array(f.length);f.forEach((v,i)=>p[i]=Math.max(-1,Math.min(1,v))*32767);ws.send(JSON.stringify({realtimeInput:{audio:{data:b64(p.buffer),mimeType:'audio/pcm;rate=16000'}}}))};
+  node.onaudioprocess=e=>voiceGate(e.inputBuffer.getChannelData(0),send);
+  outC.an=outC.createAnalyser();outC.an.fftSize=512;outC.an.connect(outC.destination);window.outAn=outC.an;
   connect(0);
  }catch(e){stop('মাইক চালু হয়নি। নতুন APK ইনস্টল করে মাইক অনুমতি দিন।')}
 };
@@ -328,9 +329,7 @@ nav #mic{position:relative;overflow:visible;font-size:26px}
 </style>
 <script>
 (()=>{
-const o=document.createElement('canvas');o.id='orb';o.width=o.height=260;$('mic').textContent='';$('mic').append(o);
-const M=o.getContext('2d');let last=0;
-(function loop(now){requestAnimationFrame(loop);const g=$('globe');if(!g||now-last<40)return;last=now;M.clearRect(0,0,260,260);M.drawImage(g,40,40,780,780,0,0,260,260)})(0);
+$('mic').innerHTML='<span id="wave"><i></i><i></i><i></i><i></i><i></i></span>';
 if(window.Android?.shareScreen){const b=document.createElement('button');b.id='scr';let s=false;const set=v=>{s=v;b.textContent=v?'⏹ শেয়ার বন্ধ':'📱 স্ক্রিন শেয়ার'};set(false);$('hero').append(b);
  window.rsShare=set;b.onclick=()=>{if(s){Android.stopShare();return}if(!$('mic').className){bubble('আগে মাইক চালু করুন, তারপর স্ক্রিন শেয়ার চাপুন।');return}Android.shareScreen()}}
 })();
@@ -342,4 +341,53 @@ nav #mic,nav #mic.listen,nav #mic.talk{width:96px;height:96px;margin-top:-42px;p
 nav #mic.listen #orb{filter:drop-shadow(0 0 10px #3fd8ff) brightness(1.3)}
 nav #mic.talk #orb{filter:drop-shadow(0 0 12px #ff5cc8) brightness(1.3)}
 </style>
+<style>
+nav #mic,nav #mic.listen,nav #mic.talk{width:80px;height:80px;margin-top:-34px;background:#2b2d33;border:2px solid #555a66;box-shadow:0 4px 16px #000a}
+nav #mic.listen{border-color:#3fd8ff}nav #mic.talk{border-color:#ff5cc8}
+#wave{display:flex;gap:6px;align-items:center;justify-content:center;height:100%}
+#wave i{width:6px;height:8px;border-radius:6px;background:#fff}
+#vp{position:fixed;inset:0;background:var(--bg);z-index:8;padding:20px;overflow:auto;display:none}#vp.on{display:block}
+#vp button,#vp input{width:100%;margin-top:12px}
+</style>
+<div id="vp"><h2>🎙️ আমার ভয়েস</h2><p>"রেকর্ড" চেপে ১৫ সেকেন্ড স্বাভাবিকভাবে কথা বলুন, চারপাশ শান্ত রাখুন।</p>
+<button class="go" id="vrec">রেকর্ড করুন</button><p>অথবা শুধু আপনার গলার অডিও ফাইল দিন:</p><input type="file" id="vfile" accept="audio/*">
+<label><input type="checkbox" id="vlock" style="width:auto"> শুধু আমার ভয়েসে সাড়া দাও</label>
+<label>কড়াকড়ি (ডানে = ঢিলা)</label><input type="range" id="vth" min="0.3" max="1.2" step="0.05">
+<p id="vmsg"></p><button id="vx">বন্ধ করুন</button></div>
+<script>
+(()=>{
+let lvl=0,buf=[],pre=[],quiet=0,prof=load('vp',null);
+const rms=f=>Math.sqrt(f.reduce((a,v)=>a+v*v,0)/f.length);
+function fft(re,im){const n=re.length;for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j|=b;if(i<j)[re[i],re[j]]=[re[j],re[i]]}
+ for(let l=2;l<=n;l*=2){const a=-6.283185/l;for(let i=0;i<n;i+=l)for(let k=0;k<l/2;k++){const c=Math.cos(a*k),s=Math.sin(a*k),x=i+k,y=x+l/2,tr=re[y]*c-im[y]*s,ti=re[y]*s+im[y]*c;re[y]=re[x]-tr;im[y]=im[x]-ti;re[x]+=tr;im[x]+=ti}}}
+const mel=f=>2595*Math.log10(1+f/700),E=[...Array(26)].map((_,i)=>Math.round(700*(10**((mel(100)+i*(mel(7000)-mel(100))/25)/2595)-1)*512/16000));
+function features(a){const F=[];for(let s=0;s+512<=a.length;s+=256){const x=a.slice(s,s+512);if(rms(x)<.015)continue;
+ const re=Array.from(x,(v,i)=>v*(.54-.46*Math.cos(6.283185*i/511))),im=Array(512).fill(0);fft(re,im);
+ const m=[];for(let b=1;b<25;b++){let e=1e-6;for(let k=E[b-1];k<E[b+1];k++){const w=k<E[b]?(k-E[b-1])/(E[b]-E[b-1]||1):(E[b+1]-k)/(E[b+1]-E[b]||1);e+=w*(re[k]**2+im[k]**2)}m.push(Math.log(e))}
+ F.push([...Array(13)].map((_,c)=>m.reduce((t,v,i)=>t+v*Math.cos(3.14159*(c+1)*(i+.5)/24),0)))}
+ if(F.length<20)return null;const mu=F[0].map((_,c)=>F.reduce((t,v)=>t+v[c],0)/F.length);
+ return{mu,sd:mu.map((u,c)=>Math.sqrt(F.reduce((t,v)=>t+(v[c]-u)**2,0)/F.length))}}
+const join=l=>{const o=new Float32Array(l.reduce((n,x)=>n+x.length,0));let p=0;l.forEach(x=>{o.set(x,p);p+=x.length});return o};
+window.voiceGate=(f,send)=>{const r=rms(f);lvl=Math.max(lvl,r);
+ if(!load('vlock',false)||!prof)return send(f);
+ const c=f.slice();if(r>.015)quiet=0;else quiet++;
+ if(!buf.length){if(r<=.015){pre=[...pre,c].slice(-2);return}buf=[...pre,c];pre=[];return}
+ buf.push(c);if(quiet<7&&buf.length<120)return;
+ const x=features(join(buf)),chunks=buf;buf=[];if(!x)return;
+ const d=x.mu.reduce((t,u,i)=>t+Math.abs(u-prof.mu[i])/(prof.sd[i]+1e-3),0)/13;
+ if(d<=load('vth',.65)){chunks.forEach(send);for(let i=0;i<8;i++)send(new Float32Array(2048))}else state('listen','অন্য গলা ('+d.toFixed(2)+')')};
+const data=new Float32Array(512);
+(function loop(){requestAnimationFrame(loop);if(window.outAn&&$('mic').className==='talk'){outAn.getFloatTimeDomainData(data);lvl=Math.max(lvl,rms(data))}
+ const v=$('mic').className?Math.min(1,lvl*7):0;document.querySelectorAll('#wave i').forEach((b,i)=>b.style.height=8+v*[18,34,44,34,18][i]*(.8+Math.random()*.2)+'px');lvl*=.8})();
+function save(a){const x=features(a);if(!x){$('vmsg').textContent='❌ গলা পরিষ্কার পাইনি, আবার চেষ্টা করুন।';return}prof=x;store('vp',x);store('vlock',true);$('vlock').checked=true;$('vmsg').textContent='✅ আপনার ভয়েস সেভ হয়েছে।'}
+async function decode(b){const c=new AudioContext({sampleRate:16000});try{save((await c.decodeAudioData(b)).getChannelData(0))}catch(e){$('vmsg').textContent='❌ অডিওটা পড়া যায়নি।'}c.close()}
+$('vrec').onclick=async()=>{rsStop();try{const s=await navigator.mediaDevices.getUserMedia({audio:true}),c=new AudioContext({sampleRate:16000}),n=c.createScriptProcessor(2048,1,1),got=[];
+ c.createMediaStreamSource(s).connect(n);n.connect(c.destination);n.onaudioprocess=e=>got.push(e.inputBuffer.getChannelData(0).slice());$('vmsg').textContent='🔴 রেকর্ড হচ্ছে, কথা বলুন...';
+ setTimeout(()=>{n.disconnect();s.getTracks().forEach(t=>t.stop());c.close();save(join(got))},15000)}catch(e){$('vmsg').textContent='❌ মাইক অনুমতি মেলেনি।'}};
+$('vfile').onchange=async()=>{const x=$('vfile').files[0];if(x)decode(await x.arrayBuffer())};
+$('vlock').onchange=()=>store('vlock',$('vlock').checked);$('vth').onchange=()=>store('vth',+$('vth').value);
+$('vx').onclick=()=>$('vp').classList.remove('on');
+const b=document.createElement('button');b.textContent='🎙️ আমার ভয়েস (ভয়েস লক)';b.onclick=()=>{$('menu').classList.remove('on');$('vlock').checked=load('vlock',false);$('vth').value=load('vth',.65);$('vp').classList.add('on')};$('menu').append(b);
+})();
+</script>
 </body></html>
