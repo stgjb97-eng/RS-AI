@@ -274,7 +274,7 @@ const MODELS=['gemini-live-1','gemini-3.8-live','gemini-3.1-flash-live-preview']
 let ws,mic,inC,outC,node,next=0,on=false,playing=[],me='',ai='',mb,ab;
 const b64=a=>{let s='';new Uint8Array(a).forEach(c=>s+=String.fromCharCode(c));return btoa(s)};
 function quiet(){playing.forEach(x=>{try{x.stop()}catch(e){}});playing=[];next=0}
-function stop(msg){on=false;const w=ws;ws=null;w?.close();node?.disconnect();mic?.getTracks().forEach(t=>t.stop());quiet();inC?.close();outC?.close();inC=outC=node=mic=null;state('',msg||'ভয়েস বন্ধ')}
+function stop(msg){on=false;window.Android?.stopBg?.();const w=ws;ws=null;w?.close();node?.disconnect();mic?.getTracks().forEach(t=>t.stop());quiet();inC?.close();outC?.close();inC=outC=node=mic=null;state('',msg||'ভয়েস বন্ধ')}
 function play(data){const r=atob(data),n=r.length/2,buf=outC.createBuffer(1,n,24000),f=buf.getChannelData(0);
  for(let i=0;i<n;i++){let v=r.charCodeAt(2*i)|r.charCodeAt(2*i+1)<<8;f[i]=(v>32767?v-65536:v)/32768}
  const s=outC.createBufferSource();s.buffer=buf;s.connect(outC.destination);next=Math.max(next,outC.currentTime);s.start(next);next+=buf.duration;
@@ -286,10 +286,10 @@ function done(){const k=!opened&&known(me);if(k){if(window.Android)bubble(Androi
 function connect(i){
  const w=ws=new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key='+encodeURIComponent(gkey));
  let ready=false;
- w.onopen=()=>w.send(JSON.stringify({setup:{model:'models/'+MODELS[i],tools:[{functionDeclarations:[{name:'open_app',description:'Open an installed app on the phone when the user asks.',parameters:{type:'OBJECT',properties:{name:{type:'STRING',description:'App name in English, e.g. YouTube, Facebook, Free Fire'}},required:['name']}}]}],generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:VOICE}}}},
+ w.onopen=()=>w.send(JSON.stringify({setup:{model:'models/'+MODELS[i],contextWindowCompression:{slidingWindow:{}},tools:[{functionDeclarations:[{name:'open_app',description:'Open an installed app on the phone when the user asks.',parameters:{type:'OBJECT',properties:{name:{type:'STRING',description:'App name in English, e.g. YouTube, Facebook, Free Fire'}},required:['name']}}]}],generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:VOICE}}}},
   systemInstruction:{parts:[{text:cfg.sys+' সবসময় বাংলায়, মিষ্টি ও স্বাভাবিকভাবে ছোট করে কথা বলো। তোমার নাম RS AI। কে তোমাকে বানিয়েছে জিজ্ঞেস করলে বলবে: আমাকে বানিয়েছে ARAFAT ভাই। কখনো বলবে না যে Google বানিয়েছে। অ্যাপ খুলতে বললে অবশ্যই open_app টুল ব্যবহার করবে, কখনো বলবে না যে তোমার অ্যাপ খোলার ক্ষমতা নেই। ব্যবহারকারীর ডাকনাম '+load('nick','')+'। '+(mems.length?'মনে রাখো: '+mems.join('; '):'')}]},inputAudioTranscription:{},outputAudioTranscription:{}}}));
  w.onmessage=async e=>{const j=JSON.parse(typeof e.data==='string'?e.data:await e.data.text());if(ws!==w)return;
-  if(j.setupComplete){ready=true;state('listen','শুনছি... (v3)')}
+  if(j.setupComplete){ready=true;state('listen','শুনছি... (v4)')}
   if(j.toolCall)opened=true;
   if(j.toolCall)w.send(JSON.stringify({toolResponse:{functionResponses:j.toolCall.functionCalls.map(x=>{const n=x.args?.name||'';let r;if(window.Android)r=Android.openApp(n);else r=command('open '+n)||'পারিনি';bubble(r);return{id:x.id,name:x.name,response:{result:r}}})}}));
   const c=j.serverContent;if(!c)return;
@@ -298,12 +298,14 @@ function connect(i){
   c.modelTurn?.parts?.forEach(p=>p.inlineData&&play(p.inlineData.data));
   if(c.outputTranscription?.text){ai+=c.outputTranscription.text;ab=ab||bubble('');ab.textContent=ai;ab.scrollIntoView()}
   if(c.turnComplete)done()};
- w.onclose=e=>{if(ws!==w||!on)return;if(!ready&&i+1<MODELS.length)connect(i+1);else stop('ভয়েস বন্ধ হলো। '+(e.reason||'আবার মাইকে চাপুন।'))};
+ w.onclose=e=>{if(ws!==w||!on)return;if(!ready&&i+1<MODELS.length)connect(i+1);else if(ready){state('','আবার সংযোগ হচ্ছে...');setTimeout(()=>on&&connect(i),800)}else stop('ভয়েস বন্ধ হলো। '+(e.reason||'আবার মাইকে চাপুন।'))};
 }
+window.rsStop=()=>{if(on)stop()};
+window.rsFrame=d=>{if(on&&ws?.readyState===1)ws.send(JSON.stringify({realtimeInput:{video:{data:d,mimeType:'image/jpeg'}}}))};
 $('mic').onclick=async()=>{
  if(on)return stop();
  if(!gkey){$('key').classList.add('on');return}
- on=true;go('chat');hush();state('','সংযোগ হচ্ছে...');
+ on=true;window.Android?.startBg?.();go('chat');hush();state('','সংযোগ হচ্ছে...');
  try{
   outC=new AudioContext();inC=new AudioContext({sampleRate:16000});
   mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
@@ -313,6 +315,34 @@ $('mic').onclick=async()=>{
   connect(0);
  }catch(e){stop('মাইক চালু হয়নি। নতুন APK ইনস্টল করে মাইক অনুমতি দিন।')}
 };
+})();
+</script>
+<style>
+#chat.on{display:flex;flex-direction:column;height:100%}
+#chat #hero{display:block!important;flex:none;padding:0;position:relative}#hero img{display:none}
+#planet{width:100%;max-width:360px;aspect-ratio:1;max-height:40vh;object-fit:contain}
+#chat #log{display:block!important;flex:1;min-height:90px;overflow:auto}
+#scr{position:absolute;right:0;top:0;width:auto;border-color:var(--blue);font-size:14px}
+nav #mic{position:relative;overflow:visible;font-size:26px}
+#orb{position:absolute;left:50%;top:50%;width:124px;height:124px;transform:translate(-50%,-50%);pointer-events:none}
+</style>
+<script>
+(()=>{
+const make=(id,size,parent,first)=>{const c=document.createElement('canvas');c.id=id;c.width=c.height=size;first?parent.prepend(c):parent.append(c);return c.getContext('2d')};
+const P=make('planet',600,$('hero'),true),M=make('orb',260,$('mic'));
+const COL=['#fff','#1fb6ff','#ff5cc8','#ffc62e','#3dffb0','#ff7a3d'];
+function draw(g,R,n,t,ball){const s=g.canvas.width,c=s/2;g.clearRect(0,0,s,s);
+ if(ball){const f=g.createRadialGradient(c-R*.4,c-R*.4,R*.1,c,c,R);f.addColorStop(0,'#9ff0ff');f.addColorStop(.5,'#1f8fff');f.addColorStop(1,'#12145c');
+  g.save();g.shadowColor='#1fb6ff';g.shadowBlur=45;g.fillStyle=f;g.beginPath();g.arc(c,c,R,0,7);g.fill();g.clip();g.shadowBlur=0;g.strokeStyle='rgba(190,240,255,.35)';g.lineWidth=R*.08;
+  for(let k=-3;k<=3;k++){g.beginPath();for(let x=-R;x<=R;x+=8)g.lineTo(c+x,c+k*R*.28+Math.sin(x/R*3+t*1.5+k)*R*.1);g.stroke()}g.restore()}
+ for(let r=0;r<2;r++){const tilt=r?.45:-.3,a=R*1.45,b=R*.45;g.strokeStyle=r?'rgba(255,92,200,.55)':'rgba(31,182,255,.7)';g.lineWidth=2;g.beginPath();g.ellipse(c,c,a,b,tilt,0,7);g.stroke();
+  for(let i=0;i<n;i++){const q=i/n*6.283+t*(r?-.7:1),w=1+((i*7)%5-2)*.05,X=Math.cos(q)*a*w,Y=Math.sin(q)*b*w;
+   if(ball&&Y<0&&Math.hypot(X,Y)<R)continue;
+   g.fillStyle=g.shadowColor=COL[i%6];g.shadowBlur=10;g.beginPath();g.arc(c+X*Math.cos(tilt)-Y*Math.sin(tilt),c+X*Math.sin(tilt)+Y*Math.cos(tilt),s/150*(1+i%3*.5),0,7);g.fill()}g.shadowBlur=0}}
+let t=0,last=0;(function loop(now){requestAnimationFrame(loop);if(document.hidden||now-last<33)return;last=now;
+ const v=$('mic').className;t+=v==='talk'?.07:v==='listen'?.035:.015;draw(P,170,34,t,true);draw(M,78,14,t*1.4,false)})(0);
+if(window.Android?.shareScreen){const b=document.createElement('button');b.id='scr';let s=false;const set=v=>{s=v;b.textContent=v?'⏹ শেয়ার বন্ধ':'📱 স্ক্রিন শেয়ার'};set(false);$('hero').append(b);
+ window.rsShare=set;b.onclick=()=>{if(s){Android.stopShare();return}if(!$('mic').className){bubble('আগে মাইক চালু করুন, তারপর স্ক্রিন শেয়ার চাপুন।');return}Android.shareScreen()}}
 })();
 </script>
 </body></html>
