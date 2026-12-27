@@ -361,7 +361,7 @@ nav #mic.listen{border-color:#3fd8ff}nav #mic.talk{border-color:#ff5cc8}
 <div class="vc"><b>আপনার কণ্ঠ যোগ করুন</b><small>শান্ত জায়গায় ২০ সেকেন্ড নিচের লেখাটা স্বাভাবিক গলায় পড়ুন।</small>
 <p class="vq">আমার নাম আরাফাত। আমি গেম খেলতে আর ভিডিও বানাতে ভালোবাসি। আজকের দিনটা কেমন যাবে, সেটা নিয়ে ভাবছি। আমার কথা শুনলে তুমি উত্তর দেবে।</p>
 <div class="vbar"><i></i></div><button id="vrec">রেকর্ড শুরু করুন</button><label class="vup">রেকর্ড করা ফাইল আপলোড করুন<input type="file" id="vfile" accept="audio/*" hidden></label><small>ফাইলে শুধু আপনার গলা থাকবে, অন্তত ১০ সেকেন্ড।</small><p id="vmsg" role="status"></p></div>
-<small style="text-align:center;margin-bottom:10px">সংস্করণ ১২</small><div class="vc"><b>মিল যাচাই</b><input type="range" id="vth" min="0.3" max="0.7" step="0.02"><div class="vr"><small>সহজ</small><small>কড়া</small></div></div>
+<small style="text-align:center;margin-bottom:10px">সংস্করণ ১৩</small><div class="vc"><b>মিল যাচাই</b><input type="range" id="vth" min="0.3" max="0.7" step="0.02"><div class="vr"><small>সহজ</small><small>কড়া</small></div></div>
 </div>
 <script>
 (()=>{
@@ -436,4 +436,39 @@ new MutationObserver(()=>{st()}).observe($('vmsg'),{childList:true});
 new MutationObserver(st).observe($('vp'),{attributes:true});$('vlock').addEventListener('change',st);st()})();
 </script>
 <script>$('globe')?.addEventListener('click',()=>$('mic').click());</script>
+<style>
+#oa{position:fixed;inset:0;background:#0d0f16;z-index:8;padding:20px;overflow:auto;display:none;color:#eef0f6}#oa.on{display:block}
+#oa input,#oa select,#oa button{width:100%;margin-top:12px}#oa label{display:flex;justify-content:space-between;align-items:center;margin-top:16px}#oa label input{width:24px;height:24px;margin:0}
+.gen img{width:100%;border-radius:12px;display:block;margin-bottom:8px}
+#boot{position:fixed;inset:0;z-index:20;background:#070b18;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:#fff;animation:bye .5s 1.6s forwards;pointer-events:none}
+#boot i{width:96px;height:96px;border-radius:50%;border:3px solid #1c2a55;border-top-color:#3fd8ff;animation:spin .8s linear infinite}
+#boot b{font-size:30px;letter-spacing:4px}
+@keyframes spin{to{transform:rotate(360deg)}}@keyframes bye{to{opacity:0;visibility:hidden}}
+</style>
+<div id="boot"><i></i><b>RS AI</b><span>Always With You</span></div>
+<div id="oa"><h2>ChatGPT সেটিংস</h2><p>OpenAI API key দিন। এটা শুধু এই ফোনে সেভ হবে। ব্যবহার অনুযায়ী OpenAI টাকা কাটবে।</p>
+<input type="password" id="okey" placeholder="sk-..." autocomplete="off">
+<label>লেখার চ্যাটে ChatGPT ব্যবহার করো<input type="checkbox" id="ouse"></label>
+<p>চ্যাট মডেল</p><select id="omod"><option value="gpt-6-luna">GPT-6 Luna (সস্তা, দ্রুত)</option><option value="gpt-6-sol">GPT-6 Sol (বেশি বুদ্ধিমান)</option></select>
+<p>ছবির মান</p><select id="oimg"><option value="gpt-image-2.6-sunburst">Sunburst (নিখুঁত)</option><option value="gpt-image-2.6-flare">Flare (দ্রুত)</option></select>
+<button class="go" id="osave">সেভ করুন</button><button id="ox">বন্ধ করুন</button></div>
+<script>
+(()=>{
+const b=document.createElement('button');b.textContent='🤖 ChatGPT API Key';$('menu').append(b);
+b.onclick=()=>{$('menu').classList.remove('on');$('okey').value=load('okey','');$('ouse').checked=load('ouse',false);$('omod').value=load('omod','gpt-6-luna');$('oimg').value=load('oimg','gpt-image-2.6-sunburst');$('oa').classList.add('on')};
+$('ox').onclick=()=>$('oa').classList.remove('on');
+$('osave').onclick=()=>{store('okey',$('okey').value.trim());store('ouse',$('ouse').checked);store('omod',$('omod').value);store('oimg',$('oimg').value);$('ox').click()};
+async function api(path,body){const r=await fetch('https://api.openai.com/v1/'+path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+load('okey','')},body:JSON.stringify(body)}),j=await r.json();if(!r.ok)throw Error(j.error?.message||r.status);return j}
+const isImg=t=>/^\/img|(ছবি|লোগো|থাম্বনেইল|পোস্টার).{0,30}(বানা|তৈরি|আঁক)|(generate|create|make).{0,30}(image|logo|thumbnail|poster)/i.test(t);
+const old=$('send').onclick;let busy=false;
+async function go2(e){const t=$('q').value.trim(),key=load('okey',''),pic=isImg(t);
+ if(!t||!key||!(pic||load('ouse',false))||/📎/.test($('st').textContent))return old(e);
+ if(busy)return;busy=true;$('q').value='';go('chat');bubble(t,true);const d=bubble(pic?'ছবি বানাচ্ছি, ১-২ মিনিট লাগতে পারে…':'ভাবছি…');
+ try{if(pic){const j=await api('images/generations',{model:load('oimg','gpt-image-2.6-sunburst'),prompt:t,size:'1024x1024'}),url='data:image/png;base64,'+j.data[0].b64_json,i=new Image(),a=document.createElement('a');i.src=url;a.href=url;a.download='rs-ai-'+Date.now()+'.png';a.textContent='⬇️ ছবি সেভ করুন';d.textContent='';d.classList.add('gen');d.append(i,a)}
+  else{const j=await api('responses',{model:load('omod','gpt-6-luna'),instructions:'তোমার নাম RS AI। তোমাকে বানিয়েছে ARAFAT ভাই। বাংলায় ছোট ও স্পষ্ট উত্তর দাও।'+(mems.length?' মনে রাখো: '+mems.join('; '):''),input:[...hist.slice(-12).map(x=>({role:x.role==='user'?'user':'assistant',content:String(x.content||' ')})),{role:'user',content:t}]});
+   const out=j.output.flatMap(o=>o.content||[]).map(c=>c.text||'').join('');d.textContent=out;hist.push({role:'user',content:t},{role:'assistant',content:out});hist=hist.slice(-40);store('hist',hist)}
+ }catch(x){d.textContent='ChatGPT এরর: '+x.message}d.scrollIntoView();busy=false}
+$('send').onclick=go2;$('q').onkeydown=e=>{if(e.key==='Enter')go2()};
+})();
+</script>
 </body></html>
