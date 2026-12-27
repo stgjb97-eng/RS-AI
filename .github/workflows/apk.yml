@@ -26,6 +26,7 @@ jobs:
           android {
             namespace 'com.rsai.app'
             compileSdk 35
+            signingConfigs { debug { storeFile file(System.getenv('HOME') + '/.android/debug.keystore'); storePassword 'android'; keyAlias 'androiddebugkey'; keyPassword 'android' } }
             defaultConfig { applicationId 'com.rsai.app'; minSdk 24; targetSdk 35; versionCode 1; versionName '1.0' }
           }
           dependencies { implementation 'com.google.android.gms:play-services-auth:21.3.0' }
@@ -569,6 +570,11 @@ jobs:
           echo "android.useAndroidX=true" >> apk/gradle.properties
       - name: Build
         run: cd apk && gradle assembleDebug --no-daemon
+      - name: Check signing SHA-1
+        run: |
+          TOOL=$(ls $ANDROID_HOME/build-tools/*/apksigner | sort -V | tail -1)
+          $TOOL verify --print-certs apk/app/build/outputs/apk/debug/app-debug.apk | tee cert.txt
+          grep -i 608f07822b1fe7ab042eb90a04bdbcc60526910b cert.txt || { echo "SHA-1 MISMATCH"; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: RS-AI-APK
