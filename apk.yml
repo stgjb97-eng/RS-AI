@@ -138,7 +138,7 @@ jobs:
               }
               String log = p.getString("new", "");
               if (log.isEmpty()) return;
-              web.postDelayed(() -> { if (Voz.say(this, tts, "স্যার, নতুন বার্তা। " + log, "inbox") == TextToSpeech.SUCCESS) p.edit().remove("new").apply(); }, 2000);
+              web.postDelayed(() -> Voz.say(this, tts, "জান, তুমি না থাকার সময় এই মেসেজগুলো এসেছে। " + log, "inbox", () -> p.edit().remove("new").apply()), 2000);
             }
 
             class Bridge {
@@ -181,11 +181,12 @@ jobs:
               }
 
               @JavascriptInterface public void speak(String t) { Voz.say(MainActivity.this, tts, t, "rs"); }
+              @JavascriptInterface public void setKey(String k) { Voz.setKey(MainActivity.this, k); }
               @JavascriptInterface public String nextVoice() { return Voz.next(MainActivity.this, tts); }
 
               @JavascriptInterface public void listen() {
                 runOnUiThread(() -> {
-                  tts.stop();
+                  Voz.stop(tts);
                   Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
                   i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
                   i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "bn-BD");
@@ -301,10 +302,17 @@ jobs:
           cat > apk/app/src/main/java/com/rsai/app/Voz.java <<'EOF'
           package com.rsai.app;
           import android.content.Context;
+          import android.media.AudioAttributes;
+          import android.media.AudioFormat;
+          import android.media.AudioTrack;
           import android.speech.tts.TextToSpeech;
           import android.speech.tts.Voice;
           import java.text.Normalizer;
           import java.util.*;
+          import java.util.concurrent.*;
+          import java.io.*;
+          import java.net.*;
+          import org.json.*;
           import java.util.regex.*;
 
           class Voz {
@@ -342,10 +350,87 @@ jobs:
               return out;
             }
 
-            static int say(Context c, TextToSpeech tts, String text, String id) {
-              String want = c.getSharedPreferences("rs_voice", 0).getString("name", "");
-              for (Voice v : voices(tts)) if (v.getName().equals(want)) { tts.setVoice(v); break; }
-              return tts.speak(clean(text), TextToSpeech.QUEUE_ADD, null, id);
+            static final String[] MODELS = {"gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts"};
+            static final String STYLE = "warm, affectionate and sweet young woman, soft and lively, the mood follows the words";
+            static final ExecutorService LINE = Executors.newSingleThreadExecutor();
+            static volatile int round = 0;
+
+            static void setKey(Context c, String key) { c.getSharedPreferences("rs_voice", 0).edit().putString("key", key == null ? "" : key).apply(); }
+
+            static void stop(TextToSpeech tts) { round++; tts.stop(); }
+
+            static void say(Context c, TextToSpeech tts, String text, String id) { say(c, tts, text, id, null); }
+
+            static void say(Context c, TextToSpeech tts, String text, String id, Runnable ok) {
+              final int r = round;
+              LINE.execute(() -> {
+                if (r != round) return;
+                String t = clean(text);
+                if (t.isEmpty()) return;
+                byte[] sound = gemini(c.getSharedPreferences("rs_voice", 0).getString("key", ""), t);
+                if (r != round) return;
+                if (sound != null && play(sound, r)) { if (ok != null) ok.run(); return; }
+                String want = c.getSharedPreferences("rs_voice", 0).getString("name", "");
+                for (Voice v : voices(tts)) if (v.getName().equals(want)) { tts.setVoice(v); break; }
+                if (tts.speak(t, TextToSpeech.QUEUE_ADD, null, id) != TextToSpeech.SUCCESS) return;
+                if (ok != null) ok.run();
+                try { do Thread.sleep(300); while (r == round && tts.isSpeaking()); } catch (InterruptedException e) {}
+              });
+            }
+
+            static byte[] gemini(String key, String text) {
+              if (key.isEmpty()) return null;
+              for (String model : MODELS) {
+                HttpURLConnection h = null;
+                try {
+                  JSONObject part = new JSONObject().put("text", text.replaceAll("[<>]", " ")).put("speech_metadata", new JSONObject().put("style", STYLE));
+                  JSONObject body = new JSONObject()
+                    .put("contents", new JSONArray().put(new JSONObject().put("role", "user").put("parts", new JSONArray().put(part))))
+                    .put("generationConfig", new JSONObject().put("responseModalities", new JSONArray().put("AUDIO"))
+                      .put("speechConfig", new JSONObject().put("voiceConfig", new JSONObject().put("voice", "Leda"))));
+                  h = (HttpURLConnection) new URL("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent").openConnection();
+                  h.setConnectTimeout(8000); h.setReadTimeout(20000); h.setDoOutput(true);
+                  h.setRequestProperty("Content-Type", "application/json");
+                  h.setRequestProperty("x-goog-api-key", key);
+                  try (OutputStream o = h.getOutputStream()) { o.write(body.toString().getBytes("UTF-8")); }
+                  if (h.getResponseCode() != 200) continue;
+                  ByteArrayOutputStream in = new ByteArrayOutputStream();
+                  try (InputStream s = h.getInputStream()) { byte[] buf = new byte[8192]; int n; while ((n = s.read(buf)) > 0) in.write(buf, 0, n); }
+                  String data = new JSONObject(in.toString("UTF-8")).getJSONArray("candidates").getJSONObject(0).getJSONObject("content")
+                    .getJSONArray("parts").getJSONObject(0).getJSONObject("inlineData").getString("data");
+                  return android.util.Base64.decode(data, android.util.Base64.DEFAULT);
+                } catch (Exception e) {
+                } finally { if (h != null) h.disconnect(); }
+              }
+              return null;
+            }
+
+            static int start(byte[] w) {
+              if (w.length < 12 || w[0] != 'R' || w[1] != 'I' || w[2] != 'F' || w[3] != 'F') return 0;
+              for (int i = 12; i + 8 <= w.length; i++) if (w[i] == 'd' && w[i + 1] == 'a' && w[i + 2] == 't' && w[i + 3] == 'a') return i + 8;
+              return 0;
+            }
+
+            static boolean play(byte[] sound, int r) {
+              AudioTrack t = null;
+              try {
+                int from = start(sound), len = (sound.length - from) & ~1;
+                t = new AudioTrack(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build(),
+                  new AudioFormat.Builder().setSampleRate(24000).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build(),
+                  Math.max(AudioTrack.getMinBufferSize(24000, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT), 9600),
+                  AudioTrack.MODE_STREAM, 0);
+                t.play();
+                for (int i = 0; i < len && r == round; ) {
+                  int n = t.write(sound, from + i, Math.min(4800, len - i));
+                  if (n <= 0) return false;
+                  i += n;
+                }
+                t.stop();
+                long end = System.currentTimeMillis() + len / 48 + 1000;
+                while (r == round && t.getPlaybackHeadPosition() < len / 2 && System.currentTimeMillis() < end) Thread.sleep(50);
+                return true;
+              } catch (Exception e) { return false; }
+              finally { if (t != null) t.release(); }
             }
 
             static String next(Context c, TextToSpeech tts) {
@@ -355,8 +440,9 @@ jobs:
               int i = 0;
               for (int k = 0; k < all.size(); k++) if (all.get(k).getName().equals(want)) i = (k + 1) % all.size();
               c.getSharedPreferences("rs_voice", 0).edit().putString("name", all.get(i).getName()).apply();
-              tts.stop();
-              say(c, tts, "আমি আর এস এ আই। এই কণ্ঠে মেসেজ পড়ব।", "test");
+              stop(tts);
+              tts.setVoice(all.get(i));
+              tts.speak("জান, ইন্টারনেট না থাকলে আমি এই কণ্ঠে পড়ব।", TextToSpeech.QUEUE_FLUSH, null, "test");
               return "কণ্ঠ " + (i + 1) + "/" + all.size();
             }
           }
@@ -404,10 +490,11 @@ jobs:
               if (name.isEmpty()) name = "অজানা একজন";
               if (body.matches("(?i)(animated )?(sticker|gif)|স্টিকার")) body = "";
               String line = name + (mail ? " এর মেইল" : "") + (body.isEmpty() ? "" : "। " + body);
+              String sweet = "জান, " + name + (mail ? " মেইল পাঠিয়েছে।" : " মেসেজ দিয়েছে।") + (body.isEmpty() ? "" : " বলছে, " + body);
               SharedPreferences p = getSharedPreferences("rs_inbox", 0);
               String log = p.getString("new", "") + line + "\n";
               p.edit().putString("new", log.substring(Math.max(0, log.length() - 2000))).apply();
-              Voz.say(this, tts, line, "n");
+              Voz.say(this, tts, sweet, "n");
 
               if (mail || x.extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION) || x.actions == null) return;
               String id = pkg + "|" + who;
