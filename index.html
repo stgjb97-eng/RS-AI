@@ -238,4 +238,68 @@ if(window.Android){
 }
 })();
 </script>
+<style>
+#memp{position:fixed;inset:0;background:var(--bg);z-index:8;padding:20px;overflow:auto;display:none}#memp.on{display:block}
+#memp textarea,#memp>button{width:100%;margin-top:10px}
+#ml div{display:flex;gap:10px;align-items:center;margin:8px 0;padding:12px;border:2px solid var(--blue);border-radius:16px;background:linear-gradient(100deg,#132a55,#1a1140)}
+#ml span{flex:1;overflow-wrap:anywhere}#ml p{color:var(--gold);text-align:center}
+</style>
+<div id="memp"><h2>💡 আমার মেমরি</h2><p>যা লিখে রাখবেন, RS AI তা মনে রাখবে।</p>
+<textarea id="mi" rows="3" placeholder="যেমন: আমার চ্যানেলের নাম TACTICAL GAMING"></textarea>
+<button class="go" id="madd">মনে রাখো</button><div id="ml"></div>
+<button id="mclr">সব মুছুন</button><button id="mx">বন্ধ করুন</button></div>
+<script>
+(()=>{
+/* মেমরি পেজ */
+let sure=false;
+function list(){const L=$('ml');L.textContent='';sure=false;$('mclr').textContent='সব মুছুন';
+ if(!mems.length)L.innerHTML='<p>এখনো কিছু নেই। উপরে লিখে যোগ করুন।</p>';
+ mems.forEach((m,i)=>{const d=document.createElement('div'),s=document.createElement('span'),b=document.createElement('button');s.textContent=m;b.textContent='🗑️';b.onclick=()=>{mems.splice(i,1);store('mems',mems);list()};d.append(s,b);L.append(d)})}
+$('mem').onclick=$('mem2').onclick=()=>{$('menu').classList.remove('on');list();$('memp').classList.add('on')};
+$('madd').onclick=()=>{const v=$('mi').value.trim();if(!v)return;mems.push(v);store('mems',mems);$('mi').value='';list()};
+$('mclr').onclick=()=>{if(!sure){sure=true;$('mclr').textContent='নিশ্চিত? আবার চাপুন';return}mems=[];store('mems',mems);list()};
+$('mx').onclick=()=>$('memp').classList.remove('on');
+
+/* লাইভ ভয়েস (Gemini Live) */
+const MODELS=['gemini-live-1','gemini-3.8-live','gemini-3.1-flash-live-preview'],VOICE='Leda';
+let ws,mic,inC,outC,node,next=0,on=false,playing=[],me='',ai='',mb,ab;
+const b64=a=>{let s='';new Uint8Array(a).forEach(c=>s+=String.fromCharCode(c));return btoa(s)};
+function quiet(){playing.forEach(x=>{try{x.stop()}catch(e){}});playing=[];next=0}
+function stop(msg){on=false;const w=ws;ws=null;w?.close();node?.disconnect();mic?.getTracks().forEach(t=>t.stop());quiet();inC?.close();outC?.close();inC=outC=node=mic=null;state('',msg||'ভয়েস বন্ধ')}
+function play(data){const r=atob(data),n=r.length/2,buf=outC.createBuffer(1,n,24000),f=buf.getChannelData(0);
+ for(let i=0;i<n;i++){let v=r.charCodeAt(2*i)|r.charCodeAt(2*i+1)<<8;f[i]=(v>32767?v-65536:v)/32768}
+ const s=outC.createBufferSource();s.buffer=buf;s.connect(outC.destination);next=Math.max(next,outC.currentTime);s.start(next);next+=buf.duration;
+ playing.push(s);state('talk','RS AI বলছে...');s.onended=()=>{playing=playing.filter(x=>x!==s);if(on&&!playing.length)state('listen','শুনছি...')}}
+function done(){if(me||ai){hist.push({role:'user',content:me||'🎤'},{role:'assistant',content:ai});hist=hist.slice(-40);store('hist',hist)}
+ if(me&&command_ok(me))command(me.trim());me=ai='';mb=ab=null}
+function connect(i){
+ const w=ws=new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key='+encodeURIComponent(gkey));
+ let ready=false;
+ w.onopen=()=>w.send(JSON.stringify({setup:{model:'models/'+MODELS[i],generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:VOICE}}}},
+  systemInstruction:{parts:[{text:cfg.sys+' সবসময় বাংলায়, মিষ্টি ও স্বাভাবিকভাবে ছোট করে কথা বলো। ব্যবহারকারীর ডাকনাম '+load('nick','')+'। '+(mems.length?'মনে রাখো: '+mems.join('; '):'')}]},inputAudioTranscription:{},outputAudioTranscription:{}}}));
+ w.onmessage=async e=>{const j=JSON.parse(typeof e.data==='string'?e.data:await e.data.text());if(ws!==w)return;
+  if(j.setupComplete){ready=true;state('listen','শুনছি...')}
+  const c=j.serverContent;if(!c)return;
+  if(c.interrupted)quiet();
+  if(c.inputTranscription?.text){me+=c.inputTranscription.text;$('hero').style.display='none';mb=mb||bubble('',true);mb.textContent=me}
+  c.modelTurn?.parts?.forEach(p=>p.inlineData&&play(p.inlineData.data));
+  if(c.outputTranscription?.text){ai+=c.outputTranscription.text;ab=ab||bubble('');ab.textContent=ai;ab.scrollIntoView()}
+  if(c.turnComplete)done()};
+ w.onclose=e=>{if(ws!==w||!on)return;if(!ready&&i+1<MODELS.length)connect(i+1);else stop('ভয়েস বন্ধ হলো। '+(e.reason||'আবার মাইকে চাপুন।'))};
+}
+$('mic').onclick=async()=>{
+ if(on)return stop();
+ if(!gkey){$('key').classList.add('on');return}
+ on=true;go('chat');hush();state('','সংযোগ হচ্ছে...');
+ try{
+  outC=new AudioContext();inC=new AudioContext({sampleRate:16000});
+  mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+  node=inC.createScriptProcessor(2048,1,1);inC.createMediaStreamSource(mic).connect(node);node.connect(inC.destination);
+  node.onaudioprocess=e=>{if(ws?.readyState!==1)return;const f=e.inputBuffer.getChannelData(0),p=new Int16Array(f.length);f.forEach((v,i)=>p[i]=Math.max(-1,Math.min(1,v))*32767);
+   ws.send(JSON.stringify({realtimeInput:{audio:{data:b64(p.buffer),mimeType:'audio/pcm;rate=16000'}}}))};
+  connect(0);
+ }catch(e){stop('মাইক চালু হয়নি। নতুন APK ইনস্টল করে মাইক অনুমতি দিন।')}
+};
+})();
+</script>
 </body></html>
