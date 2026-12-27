@@ -89,7 +89,7 @@ jobs:
               page = web;
               setContentView(web);
               web.setFitsSystemWindows(true);
-              tts = new TextToSpeech(this, s -> { if (s == TextToSpeech.SUCCESS) tts.setLanguage(new Locale("bn", "BD")); });
+              tts = Voz.make(this, s -> { if (s == TextToSpeech.SUCCESS) tts.setLanguage(new Locale("bn", "BD")); });
               web.getSettings().setJavaScriptEnabled(true);
               web.getSettings().setDomStorageEnabled(true);
               web.addJavascriptInterface(new Bridge(), "Android");
@@ -138,7 +138,7 @@ jobs:
               }
               String log = p.getString("new", "");
               if (log.isEmpty()) return;
-              web.postDelayed(() -> { if (tts.speak("স্যার, নতুন বার্তা। " + log, TextToSpeech.QUEUE_ADD, null, "inbox") == TextToSpeech.SUCCESS) p.edit().remove("new").apply(); }, 2000);
+              web.postDelayed(() -> { if (Voz.say(this, tts, "স্যার, নতুন বার্তা। " + log, "inbox") == TextToSpeech.SUCCESS) p.edit().remove("new").apply(); }, 2000);
             }
 
             class Bridge {
@@ -180,7 +180,8 @@ jobs:
                 runOnUiThread(() -> startActivityForResult(((android.media.projection.MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE)).createScreenCaptureIntent(), 4));
               }
 
-              @JavascriptInterface public void speak(String t) { tts.speak(t, TextToSpeech.QUEUE_ADD, null, "rs"); }
+              @JavascriptInterface public void speak(String t) { Voz.say(MainActivity.this, tts, t, "rs"); }
+              @JavascriptInterface public String nextVoice() { return Voz.next(MainActivity.this, tts); }
 
               @JavascriptInterface public void listen() {
                 runOnUiThread(() -> {
@@ -297,6 +298,69 @@ jobs:
             @Override protected void onDestroy() { page = null; stopService(new Intent(this, KeepService.class)); tts.shutdown(); super.onDestroy(); }
           }
           EOF
+          cat > apk/app/src/main/java/com/rsai/app/Voz.java <<'EOF'
+          package com.rsai.app;
+          import android.content.Context;
+          import android.speech.tts.TextToSpeech;
+          import android.speech.tts.Voice;
+          import java.text.Normalizer;
+          import java.util.*;
+          import java.util.regex.*;
+
+          class Voz {
+            static TextToSpeech make(Context c, TextToSpeech.OnInitListener l) { return new TextToSpeech(c, l, "com.google.android.tts"); }
+
+            static String clean(String s) {
+              s = Normalizer.normalize(s, Normalizer.Form.NFKC);
+              StringBuilder b = new StringBuilder();
+              for (int i = 0; i < s.length(); ) {
+                int c = s.codePointAt(i); i += Character.charCount(c);
+                int t = Character.getType(c);
+                if (t == Character.OTHER_SYMBOL || t == Character.MODIFIER_SYMBOL || t == Character.SURROGATE || t == Character.PRIVATE_USE || t == Character.UNASSIGNED
+                    || (c >= 0xFE00 && c <= 0xFE0F) || c == 0x20E3 || (c >= 0xE0000 && c <= 0xE007F)) b.append(' ');
+                else b.appendCodePoint(c);
+              }
+              String r = b.toString().replaceAll("https?://\\S+", " লিংক ")
+                .replaceAll("(?i)(?<![a-z])R\\.?S\\.?A(?![a-z])", "আর এস এ")
+                .replaceAll("(?i)(?<![a-z])RS(?![a-z])", "আর এস")
+                .replaceAll("(?<![A-Za-z])AI(?![A-Za-z])", "এ আই");
+              Matcher m = Pattern.compile("[A-Z]{3,}").matcher(r);
+              StringBuffer o = new StringBuffer();
+              while (m.find()) m.appendReplacement(o, m.group().toLowerCase(Locale.ROOT));
+              m.appendTail(o);
+              return o.toString().replaceAll("[ \\t\\u200D]{2,}", " ").trim();
+            }
+
+            static List<Voice> voices(TextToSpeech tts) {
+              List<Voice> out = new ArrayList<>();
+              try {
+                for (Voice v : tts.getVoices())
+                  if (v.getLocale().getLanguage().startsWith("b") && v.getLocale().getLanguage().matches("bn|ben")
+                      && !v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)) out.add(v);
+              } catch (Exception e) {}
+              Collections.sort(out, (a, z) -> a.getName().compareTo(z.getName()));
+              return out;
+            }
+
+            static int say(Context c, TextToSpeech tts, String text, String id) {
+              String want = c.getSharedPreferences("rs_voice", 0).getString("name", "");
+              for (Voice v : voices(tts)) if (v.getName().equals(want)) { tts.setVoice(v); break; }
+              return tts.speak(clean(text), TextToSpeech.QUEUE_ADD, null, id);
+            }
+
+            static String next(Context c, TextToSpeech tts) {
+              List<Voice> all = voices(tts);
+              if (all.isEmpty()) return "ফোনে বাংলা কণ্ঠ পাওয়া যায়নি";
+              String want = c.getSharedPreferences("rs_voice", 0).getString("name", "");
+              int i = 0;
+              for (int k = 0; k < all.size(); k++) if (all.get(k).getName().equals(want)) i = (k + 1) % all.size();
+              c.getSharedPreferences("rs_voice", 0).edit().putString("name", all.get(i).getName()).apply();
+              tts.stop();
+              say(c, tts, "আমি আর এস এ আই। এই কণ্ঠে মেসেজ পড়ব।", "test");
+              return "কণ্ঠ " + (i + 1) + "/" + all.size();
+            }
+          }
+          EOF
           cat > apk/app/src/main/java/com/rsai/app/RsNotify.java <<'EOF'
           package com.rsai.app;
           import android.app.*;
@@ -319,7 +383,7 @@ jobs:
 
             @Override public void onCreate() {
               super.onCreate();
-              tts = new TextToSpeech(this, s -> { if (s == TextToSpeech.SUCCESS) tts.setLanguage(new Locale("bn", "BD")); });
+              tts = Voz.make(this, s -> { if (s == TextToSpeech.SUCCESS) tts.setLanguage(new Locale("bn", "BD")); });
             }
 
             @Override public void onNotificationPosted(StatusBarNotification n) {
@@ -334,11 +398,16 @@ jobs:
               if (all != null && all.length > 0 && ((Bundle) all[all.length - 1]).getCharSequence("sender") == null) { cancel(key); return; }
               if (msg.toString().equals(seen.put(key, msg.toString()))) return;
               if (msg.toString().matches("(?is).*(otp|code|pin|password|কোড|পিন).*")) return;
-              String line = who + (mail ? " এর মেইল: " : " এর মেসেজ: ") + msg;
+              String name = Voz.clean(who.toString().replaceAll("\\s*\\(\\d+ [^)]*\\)", ""));
+              String body = Voz.clean(msg.toString());
+              if (body.matches("(?i)\\d+ new messages?.*")) return;
+              if (name.isEmpty()) name = "অজানা একজন";
+              if (body.matches("(?i)(animated )?(sticker|gif)|স্টিকার")) body = "";
+              String line = name + (mail ? " এর মেইল" : "") + (body.isEmpty() ? "" : "। " + body);
               SharedPreferences p = getSharedPreferences("rs_inbox", 0);
               String log = p.getString("new", "") + line + "\n";
               p.edit().putString("new", log.substring(Math.max(0, log.length() - 2000))).apply();
-              tts.speak(line, TextToSpeech.QUEUE_ADD, null, "n");
+              Voz.say(this, tts, line, "n");
 
               if (mail || x.extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION) || x.actions == null) return;
               String id = pkg + "|" + who;
