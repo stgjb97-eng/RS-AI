@@ -45,6 +45,15 @@ label{display:block;margin-top:12px;color:var(--gold)}
 <div id="menu"><button id="close">✕ বন্ধ</button><button data-go="set">⚙️ সেটিংস</button><button id="openkey">🔑 Gemini API Key</button><button data-go="tasks">⏰ রিমাইন্ডার</button><button data-go="tools">⚡ স্মার্ট টুলস</button><button id="mem2">💡 মেমরি</button><button id="perm">🛡️ মাইক পারমিশন</button><button id="clear2">🗑️ চ্যাট মুছুন</button></div>
 <div id="key"><h2>🔒 Gemini API Key</h2><p>১. নিচের বাটনে চাপুন, Google দিয়ে সাইন ইন করুন।<br>২. "Create API key" চেপে key কপি করুন।<br>৩. এখানে paste করে Verify চাপুন। key শুধু এই ফোনে সেভ হবে।</p>
 <button id="get">Get Gemini API key ↗</button><input id="k" type="password" placeholder="Paste Gemini API Key here..."><button id="eye">👁 দেখুন/লুকান</button><button class="go" id="verify">Verify & Save</button><p id="kmsg"></p><button id="kclose">বন্ধ করুন</button></div>
+<style>
+#nkp{position:fixed;inset:0;background:var(--bg);z-index:9;padding:60px 20px 20px;overflow:auto;display:none}#nkp.on{display:block}
+#nkp h2{margin-bottom:20px}#nkp input,#nkp button{width:100%;margin-top:12px}
+</style>
+<div id="nkp"><h2 id="nkt"></h2><input id="nki"><button class="go" id="nko">ঠিক আছে</button><button id="nkc">বাতিল</button></div>
+<script>
+function askBox(title,val,done){const g=id=>document.getElementById(id);g('nkt').textContent=title;g('nki').value=val||'';g('nkp').classList.add('on');
+ const end=v=>{g('nkp').classList.remove('on');if(v)done(v)};g('nko').onclick=()=>end(g('nki').value.trim());g('nkc').onclick=()=>end('')}
+</script>
 <script>
 const $=id=>document.getElementById(id);
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
@@ -147,7 +156,7 @@ $('mic').onclick=()=>{
  if(live){speak('হ্যালো '+load('nick','')+', বলুন।');listen()}else state('','ভয়েস বন্ধ')};
 document.querySelectorAll('nav [data-t]').forEach(b=>b.onclick=()=>go(b.dataset.t));
 document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
-const ask=(m,f)=>()=>{const v=prompt(m);if(v)open_(f(v.trim()))};
+const ask=(m,f)=>()=>askBox(m,'',v=>open_(f(v)));
 [['📞 কল',ask('নম্বর',v=>'tel:'+v)],['✉️ SMS',ask('নম্বর',v=>'sms:'+v)],['🟢 WhatsApp',ask('দেশের কোডসহ নম্বর',v=>'https://wa.me/'+v.replace(/\D/g,''))],['▶️ YouTube',()=>open_('https://youtube.com')],['📘 Facebook',()=>open_('https://facebook.com')],['🗺️ Maps',()=>open_('https://maps.google.com')]].forEach(([n,f])=>{const b=document.createElement('button');b.textContent=n;b.onclick=f;$('g').append(b)});
 function draw(){$('list').textContent='';tasks.forEach((x,i)=>{const d=document.createElement('div');d.className='m';d.textContent=x.t+(x.at?' — '+new Date(x.at).toLocaleString('bn-BD'):'')+'  ✕';d.onclick=()=>{tasks.splice(i,1);store('tasks',tasks);draw()};$('list').append(d)})}
 $('add').onclick=()=>{const t=$('tt').value.trim();if(!t)return;tasks.push({t,at:$('tm').value});store('tasks',tasks);$('tt').value='';draw()};
@@ -226,9 +235,9 @@ requestAnimationFrame(frame);
 <script>
 (()=>{
 let nick=load('nick','');
-if(!nick){nick=(prompt('আপনার ডাকনাম কী? / Your nickname?')||'').trim();if(nick)store('nick',nick)}
 const p=document.querySelector('#hero p'),show=()=>p.textContent=(nick?nick+', ':'')+'আমি RS AI';show();
-const b=document.createElement('button');b.textContent='👤 ডাকনাম বদলান';b.onclick=()=>{const v=(prompt('ডাকনাম',nick)||'').trim();if(v){nick=v;store('nick',v);show()}};$('menu').append(b);
+if(!nick)askBox('👤 আপনার ডাকনাম কী?','',v=>{nick=v;store('nick',v);show()});
+const b=document.createElement('button');b.textContent='👤 ডাকনাম বদলান';b.onclick=()=>{$('menu').classList.remove('on');askBox('👤 ডাকনাম বদলান',nick,v=>{nick=v;store('nick',v);show()})};$('menu').append(b);
 const f=window.fetch;window.fetch=(u,o)=>{if(o?.body&&String(u).includes('GenerateContent')){const j=JSON.parse(o.body),x=j.systemInstruction?.parts[0];if(x){x.text=x.text.replace('ব্যবহারকারীর নাম ARAFAT।',nick?'ব্যবহারকারীর ডাকনাম '+nick+'।':'')+' ব্যবহারকারী যে ভাষায় লেখে বা বলে, সেই ভাষাতেই উত্তর দাও।';o={...o,body:JSON.stringify(j)}}}return f(u,o)};
 if(window.Android){
  command_ok=t=>/open|ওপেন|খোলো|খুলো|চালু/i.test(t);
@@ -271,14 +280,15 @@ function play(data){const r=atob(data),n=r.length/2,buf=outC.createBuffer(1,n,24
  const s=outC.createBufferSource();s.buffer=buf;s.connect(outC.destination);next=Math.max(next,outC.currentTime);s.start(next);next+=buf.duration;
  playing.push(s);state('talk','RS AI বলছে...');s.onended=()=>{playing=playing.filter(x=>x!==s);if(on&&!playing.length)state('listen','শুনছি...')}}
 function done(){if(me||ai){hist.push({role:'user',content:me||'🎤'},{role:'assistant',content:ai});hist=hist.slice(-40);store('hist',hist)}
- if(me&&command_ok(me))command(me.trim());me=ai='';mb=ab=null}
+ me=ai='';mb=ab=null}
 function connect(i){
  const w=ws=new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key='+encodeURIComponent(gkey));
  let ready=false;
- w.onopen=()=>w.send(JSON.stringify({setup:{model:'models/'+MODELS[i],generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:VOICE}}}},
+ w.onopen=()=>w.send(JSON.stringify({setup:{model:'models/'+MODELS[i],tools:[{functionDeclarations:[{name:'open_app',description:'Open an installed app on the phone when the user asks.',parameters:{type:'OBJECT',properties:{name:{type:'STRING',description:'App name in English, e.g. YouTube, Facebook, Free Fire'}},required:['name']}}]}],generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:VOICE}}}},
   systemInstruction:{parts:[{text:cfg.sys+' সবসময় বাংলায়, মিষ্টি ও স্বাভাবিকভাবে ছোট করে কথা বলো। ব্যবহারকারীর ডাকনাম '+load('nick','')+'। '+(mems.length?'মনে রাখো: '+mems.join('; '):'')}]},inputAudioTranscription:{},outputAudioTranscription:{}}}));
  w.onmessage=async e=>{const j=JSON.parse(typeof e.data==='string'?e.data:await e.data.text());if(ws!==w)return;
   if(j.setupComplete){ready=true;state('listen','শুনছি...')}
+  if(j.toolCall)w.send(JSON.stringify({toolResponse:{functionResponses:j.toolCall.functionCalls.map(x=>{const n=x.args?.name||'';let r;if(window.Android)r=Android.openApp(n);else r=command('open '+n)||'পারিনি';bubble(r);return{id:x.id,name:x.name,response:{result:r}}})}}));
   const c=j.serverContent;if(!c)return;
   if(c.interrupted)quiet();
   if(c.inputTranscription?.text){me+=c.inputTranscription.text;$('hero').style.display='none';mb=mb||bubble('',true);mb.textContent=me}
