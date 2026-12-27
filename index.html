@@ -383,7 +383,8 @@ nav #mic.listen{border-color:#3fd8ff}nav #mic.talk{border-color:#ff5cc8}
 let lvl=0,buf=[],pre=[],quiet=0,prof=load('vp2',null),net=null,chain=Promise.resolve();
 const rms=f=>Math.sqrt(f.reduce((a,v)=>a+v*v,0)/f.length);
 const join=l=>{const o=new Float32Array(l.reduce((n,x)=>n+x.length,0));let p=0;l.forEach(x=>{o.set(x,p);p+=x.length});return o};
-function loadNet(){return net=net||(async()=>{const T=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2'),id='onnx-community/wespeaker-voxceleb-resnet34-LM';
+let tries=0;
+function loadNet(){return net=net||(async()=>{const T=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2'+(tries++?'?retry='+tries:'')),id='onnx-community/wespeaker-voxceleb-resnet34-LM';
  const p=await T.AutoProcessor.from_pretrained(id),m=await T.AutoModel.from_pretrained(id,{device:'wasm',dtype:'fp32',progress_callback:x=>{if(x.status==='progress'&&$('vp').classList.contains('on'))$('vmsg').textContent='মডেল নামছে… '+Math.round(x.progress)+'%'}});return{p,m}})().catch(e=>{net=null;throw e})}
 async function embed(a){const{p,m}=await loadNet(),o=await m(await p(a)),v=Array.from(Object.values(o).find(t=>t.data.length===256).data),n=Math.hypot(...v);return v.map(x=>x/n)}
 window.voiceGate=(f,send)=>{const r=rms(f);lvl=Math.max(lvl,r);
@@ -400,7 +401,7 @@ const data=new Float32Array(512);
  const v=$('mic').className?Math.min(1,lvl*7):0;document.querySelectorAll('#wave i').forEach((b,i)=>b.style.height=[9,21,34,21,9][i]+v*[14,24,30,24,14][i]*(.8+Math.random()*.2)+'px');lvl*=.8})();
 const say=t=>$('vmsg').textContent=t,meter=v=>$('vp').querySelector('.vbar i').style.width=v+'%';
 const busy=b=>{$('vrec').disabled=$('vfile').disabled=b};
-async function ready(){say('মডেল প্রস্তুত হচ্ছে… (প্রথমবার প্রায় ২৫ MB)');try{await loadNet();return true}catch(e){say('মডেল নামেনি। ইন্টারনেট দেখে আবার চেষ্টা করুন। ('+e.message+')');return false}}
+async function ready(){say('মডেল প্রস্তুত হচ্ছে… (প্রথমবার প্রায় ২৫ MB)');try{await loadNet();return true}catch(e){say('মডেল নামেনি। ইন্টারনেট বদলে (Wi-Fi বা মোবাইল ডেটা) আবার চেষ্টা করুন।');return false}}
 async function enroll(chunks){const voiced=chunks.filter(x=>rms(x)>.006).slice(0,400);
  if(voiced.length<40)return say('পরিষ্কার কথা খুব কম পেয়েছি। আরেকটু জোরে বা লম্বা রেকর্ড দিন।');
  say('গলা যাচাই হচ্ছে…');try{prof=await embed(join(voiced));store('vp2',prof);store('vlock',true);$('vlock').checked=true;say('আপনার কণ্ঠ সেভ হয়েছে। ভয়েস লক চালু।');$('vlock').dispatchEvent(new Event('change'))}catch(e){say('কণ্ঠ সেভ হয়নি: '+e.message)}}
@@ -797,4 +798,5 @@ const back=window.rsBack;window.rsBack=()=>{const d=document.querySelector('.dlg
 const acc=window.rsAccount;window.rsAccount=()=>{acc?.();window.rsName?.()};
 })();
 </script>
+<style>#vmsg{overflow-wrap:anywhere}#vp .vc{min-width:0;max-width:100%}</style>
 </body></html>
