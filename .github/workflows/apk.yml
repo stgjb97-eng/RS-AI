@@ -333,4 +333,46 @@ jobs:
               if (n == null || nodes.size() >= 80) return;
               if (n.isVisibleToUser() && !n.isPassword() && (n.isClickable() || n.isEditable() || !label(n).isEmpty())) {
                 String s = deep(n, 0);
-                b.append(nodes.size()).append(n.isEditable() ? " [input] " : n.isClickable() ? " [button] " : " ").append(s.length()
+                b.append(nodes.size()).append(n.isEditable() ? " [input] " : n.isClickable() ? " [button] " : " ").append(s.length() > 70 ? s.substring(0, 70) : s).append('\n');
+                nodes.add(n);
+              }
+              for (int i = 0; i < n.getChildCount(); i++) walk(n.getChild(i), b);
+            }
+            void swipe(float x1, float y1, float x2, float y2, int ms) {
+              Path p = new Path(); p.moveTo(x1, y1); p.lineTo(x2, y2);
+              dispatchGesture(new GestureDescription.Builder().addStroke(new GestureDescription.StrokeDescription(p, 0, ms)).build(), null, null);
+            }
+
+            synchronized String run(String cmd, int id, String text, boolean ok) {
+              AccessibilityNodeInfo root = getRootInActiveWindow();
+              if (root == null) return "No screen available";
+              String pkg = String.valueOf(root.getPackageName()).toLowerCase();
+              if (pkg.matches(".*(bkash|nagad|rocket|dbbl|bank|paypal|binance|upay|wallet|paisa|settings|packageinstaller|permissioncontroller).*"))
+                return "Blocked: this screen is protected, the user must do it by hand";
+              if (cmd.equals("screen")) { nodes.clear(); StringBuilder b = new StringBuilder("app: " + pkg + "\n"); walk(root, b); return b.toString(); }
+              if (cmd.equals("back")) { performGlobalAction(GLOBAL_ACTION_BACK); return "done"; }
+              if (cmd.equals("scroll")) {
+                float w = getResources().getDisplayMetrics().widthPixels, ht = getResources().getDisplayMetrics().heightPixels;
+                boolean up = text.equals("up");
+                swipe(w / 2, ht * (up ? 0.35f : 0.7f), w / 2, ht * (up ? 0.7f : 0.35f), 300); return "done";
+              }
+              if (id < 0 || id >= nodes.size()) return "Unknown element, read the screen again";
+              AccessibilityNodeInfo n = nodes.get(id);
+              if (!n.refresh()) return "Screen changed, read it again";
+              if (cmd.equals("type")) {
+                Bundle a = new Bundle(); a.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
+                return n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, a) ? "typed" : "could not type";
+              }
+              if (!ok && deep(n, 0).toLowerCase().matches("(upload|upload short|upload video|publish|post|share|send|delete|remove|pay|buy|confirm|পোস্ট|পাঠান|আপলোড|আপলোড করুন|মুছুন)")) return "CONFIRM";
+              for (AccessibilityNodeInfo p = n; p != null; p = p.getParent())
+                if (p.isClickable()) return p.performAction(AccessibilityNodeInfo.ACTION_CLICK) ? "tapped" : "tap failed";
+              Rect r = new Rect(); n.getBoundsInScreen(r); swipe(r.centerX(), r.centerY(), r.centerX(), r.centerY(), 60); return "tapped";
+            }
+          }
+          EOF
+      - name: Build
+        run: cd apk && gradle assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RS-AI-APK
+          path: apk/app/build/outputs/apk/debug/app-debug.apk
