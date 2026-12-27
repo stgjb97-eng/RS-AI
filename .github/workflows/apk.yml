@@ -764,6 +764,30 @@ jobs:
               return null;
             }
 
+            String seek(String pkg, String text) {
+              int sec;
+              try { sec = Integer.parseInt(text.trim()); } catch (Exception e) { return "How many seconds?"; }
+              try {
+                android.media.session.MediaSessionManager m = (android.media.session.MediaSessionManager) getSystemService(MEDIA_SESSION_SERVICE);
+                for (android.media.session.MediaController c : m.getActiveSessions(new android.content.ComponentName(this, RsNotify.class))) {
+                  android.media.session.PlaybackState s = c.getPlaybackState();
+                  if (!c.getPackageName().equalsIgnoreCase(pkg) || s == null || s.getPosition() < 0 || (s.getActions() & android.media.session.PlaybackState.ACTION_SEEK_TO) == 0) continue;
+                  long now = s.getPosition();
+                  if (s.getState() == android.media.session.PlaybackState.STATE_PLAYING) now += (long) ((android.os.SystemClock.elapsedRealtime() - s.getLastPositionUpdateTime()) * s.getPlaybackSpeed());
+                  c.getTransportControls().seekTo(Math.max(0, now + sec * 1000L));
+                  return "moved " + sec + " seconds";
+                }
+              } catch (Exception e) {}
+              if (!pkg.contains("youtube")) return "This app does not allow moving by seconds. Tell the user honestly.";
+              int times = Math.max(1, Math.min(6, Math.round(Math.abs(sec) / 10f)));
+              float x = getResources().getDisplayMetrics().widthPixels * (sec > 0 ? 0.8f : 0.2f), at = getResources().getDisplayMetrics().heightPixels * 0.18f;
+              GestureDescription.Builder g = new GestureDescription.Builder();
+              Path p = new Path(); p.moveTo(x, at);
+              for (int i = 0; i <= times; i++) g.addStroke(new GestureDescription.StrokeDescription(p, i * 150L, 40));
+              dispatchGesture(g.build(), null, null);
+              return "double tapped, moved about " + (times * 10) + " seconds";
+            }
+
             synchronized String run(String cmd, int id, String text, boolean ok) {
               AccessibilityNodeInfo root = getRootInActiveWindow();
               if (root == null) return "No screen available";
@@ -779,6 +803,7 @@ jobs:
                 else { boolean up = text.equals("up"); swipe(w / 2, ht * (up ? 0.35f : 0.7f), w / 2, ht * (up ? 0.7f : 0.35f), 300); }
                 return "done";
               }
+              if (cmd.equals("seek")) return seek(pkg, text);
               if (cmd.equals("video")) {
                 AccessibilityNodeInfo v = find(root, text.trim().toLowerCase());
                 if (v == null) return "No video with duration " + text + " visible. Make sure the picker is open, or scroll and try again.";
