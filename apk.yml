@@ -26,8 +26,10 @@ jobs:
           android {
             namespace 'com.rsai.app'
             compileSdk 35
+            signingConfigs { debug { storeFile file(System.getenv('HOME') + '/.android/debug.keystore'); storePassword 'android'; keyAlias 'androiddebugkey'; keyPassword 'android' } }
             defaultConfig { applicationId 'com.rsai.app'; minSdk 24; targetSdk 35; versionCode 1; versionName '1.0' }
           }
+          dependencies { implementation 'com.google.android.gms:play-services-auth:21.3.0' }
           EOF
           cat > apk/app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
@@ -54,6 +56,9 @@ jobs:
                 <meta-data android:name="android.accessibilityservice" android:resource="@xml/rs_control"/>
               </service>
               <service android:name=".KeepService" android:exported="false" android:foregroundServiceType="microphone|mediaProjection"/>
+              <service android:name=".RsNotify" android:exported="true" android:label="RS AI মেসেজ সহকারী" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+                <intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter>
+              </service>
             </application>
           </manifest>
           EOF
@@ -84,7 +89,7 @@ jobs:
               page = web;
               setContentView(web);
               web.setFitsSystemWindows(true);
-              tts = new TextToSpeech(this, s -> { if (s == TextToSpeech.SUCCESS) tts.setLanguage(new Locale("bn", "BD")); });
+              tts = Voz.make(this, s -> { if (s == TextToSpeech.SUCCESS) tts.setLanguage(new Locale("bn", "BD")); });
               web.getSettings().setJavaScriptEnabled(true);
               web.getSettings().setDomStorageEnabled(true);
               web.addJavascriptInterface(new Bridge(), "Android");
@@ -120,6 +125,20 @@ jobs:
                 }
               });
               web.loadUrl(SITE);
+            login();
+            }
+
+            @Override protected void onResume() {
+              super.onResume();
+              String on = android.provider.Settings.Secure.getString(getContentResolver(), "enabled_notification_listeners");
+              SharedPreferences p = getSharedPreferences("rs_inbox", 0);
+              if (on == null || !on.contains(getPackageName() + "/")) {
+                if (!p.getBoolean("asked", false)) { p.edit().putBoolean("asked", true).apply(); startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")); }
+                return;
+              }
+              String log = p.getString("new", "");
+              if (log.isEmpty()) return;
+              web.postDelayed(() -> { if (Voz.say(this, tts, "স্যার, নতুন বার্তা। " + log, "inbox") == TextToSpeech.SUCCESS) p.edit().remove("new").apply(); }, 2000);
             }
 
             class Bridge {
@@ -161,7 +180,8 @@ jobs:
                 runOnUiThread(() -> startActivityForResult(((android.media.projection.MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE)).createScreenCaptureIntent(), 4));
               }
 
-              @JavascriptInterface public void speak(String t) { tts.speak(t, TextToSpeech.QUEUE_ADD, null, "rs"); }
+              @JavascriptInterface public void speak(String t) { Voz.say(MainActivity.this, tts, t, "rs"); }
+              @JavascriptInterface public String nextVoice() { return Voz.next(MainActivity.this, tts); }
 
               @JavascriptInterface public void listen() {
                 runOnUiThread(() -> {
@@ -216,7 +236,53 @@ jobs:
             }
             @Override public void onBackPressed() { moveTaskToBack(true); }
 
+            android.app.Dialog gate;
+            int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
+            android.graphics.drawable.GradientDrawable box(int fill, int line) {
+              android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable();
+              d.setColor(fill); d.setCornerRadius(dp(14)); d.setStroke(dp(1), line);
+              return d;
+            }
+            android.widget.TextView label(android.widget.LinearLayout parent, String t, int size, int color, int top) {
+              android.widget.TextView v = new android.widget.TextView(this);
+              v.setText(t); v.setTextSize(size); v.setTextColor(color); v.setGravity(android.view.Gravity.CENTER);
+              android.widget.LinearLayout.LayoutParams l = new android.widget.LinearLayout.LayoutParams(-1, -2);
+              l.topMargin = dp(top); parent.addView(v, l);
+              return v;
+            }
+            void login() {
+              if (com.google.android.gms.auth.api.signin.GoogleSignIn.getLastSignedInAccount(this) != null) return;
+              android.widget.LinearLayout page = new android.widget.LinearLayout(this);
+              page.setOrientation(1); page.setGravity(android.view.Gravity.CENTER);
+              page.setPadding(dp(28), dp(28), dp(28), dp(28));
+              page.setBackgroundColor(0xFF0B0F17);
+              android.widget.ImageView logo = new android.widget.ImageView(this);
+              logo.setImageResource(R.drawable.logo);
+              page.addView(logo, new android.widget.LinearLayout.LayoutParams(dp(96), dp(96)));
+              label(page, "RS AI", 28, 0xFFF1F5F9, 20).setTypeface(null, 1);
+              label(page, "আপনার ব্যক্তিগত অ্যাসিস্ট্যান্ট", 15, 0xFF94A3B8, 6);
+              android.widget.TextView go = label(page, "Google দিয়ে সাইন ইন করুন", 16, 0xFF0B0F17, 48);
+              go.setBackground(box(0xFFF1F5F9, 0xFFF1F5F9)); go.setPadding(0, dp(15), 0, dp(15));
+              go.setOnClickListener(v -> startActivityForResult(com.google.android.gms.auth.api.signin.GoogleSignIn.getClient(this, new com.google.android.gms.auth.api.signin.GoogleSignInOptions.Builder(com.google.android.gms.auth.api.signin.GoogleSignInOptions.DEFAULT_SIGN_IN).requestEmail().build()).getSignInIntent(), 6));
+              android.widget.TextView skip = label(page, "এখন না", 15, 0xFF94A3B8, 12);
+              skip.setBackground(box(0xFF0B0F17, 0xFF273244)); skip.setPadding(0, dp(14), 0, dp(14));
+              skip.setOnClickListener(v -> gate.dismiss());
+              gate = new android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+              gate.setContentView(page);
+              gate.show();
+            }
+
             @Override protected void onActivityResult(int req, int res, Intent data) {
+              if (req == 6) {
+                try {
+                  String email = com.google.android.gms.auth.api.signin.GoogleSignIn.getSignedInAccountFromIntent(data).getResult(com.google.android.gms.common.api.ApiException.class).getEmail();
+                  android.widget.Toast.makeText(this, "লগইন হয়েছে: " + email, 1).show();
+                  if (gate != null) gate.dismiss();
+                } catch (com.google.android.gms.common.api.ApiException e) {
+                  android.widget.Toast.makeText(this, "লগইন হয়নি, কোড " + e.getStatusCode(), 1).show();
+                }
+                return;
+              }
               if (req == 4 && res == RESULT_OK && data != null)
                 launch(new Intent(this, KeepService.class).setAction("share").putExtra("code", res).putExtra("data", data));
               if (req == 2 && files != null) {
@@ -230,6 +296,144 @@ jobs:
             }
 
             @Override protected void onDestroy() { page = null; stopService(new Intent(this, KeepService.class)); tts.shutdown(); super.onDestroy(); }
+          }
+          EOF
+          cat > apk/app/src/main/java/com/rsai/app/Voz.java <<'EOF'
+          package com.rsai.app;
+          import android.content.Context;
+          import android.speech.tts.TextToSpeech;
+          import android.speech.tts.Voice;
+          import java.text.Normalizer;
+          import java.util.*;
+          import java.util.regex.*;
+
+          class Voz {
+            static TextToSpeech make(Context c, TextToSpeech.OnInitListener l) { return new TextToSpeech(c, l, "com.google.android.tts"); }
+
+            static String clean(String s) {
+              s = Normalizer.normalize(s, Normalizer.Form.NFKC);
+              StringBuilder b = new StringBuilder();
+              for (int i = 0; i < s.length(); ) {
+                int c = s.codePointAt(i); i += Character.charCount(c);
+                int t = Character.getType(c);
+                if (t == Character.OTHER_SYMBOL || t == Character.MODIFIER_SYMBOL || t == Character.SURROGATE || t == Character.PRIVATE_USE || t == Character.UNASSIGNED
+                    || (c >= 0xFE00 && c <= 0xFE0F) || c == 0x20E3 || (c >= 0xE0000 && c <= 0xE007F)) b.append(' ');
+                else b.appendCodePoint(c);
+              }
+              String r = b.toString().replaceAll("https?://\\S+", " লিংক ")
+                .replaceAll("(?i)(?<![a-z])R\\.?S\\.?A(?![a-z])", "আর এস এ")
+                .replaceAll("(?i)(?<![a-z])RS(?![a-z])", "আর এস")
+                .replaceAll("(?<![A-Za-z])AI(?![A-Za-z])", "এ আই");
+              Matcher m = Pattern.compile("[A-Z]{3,}").matcher(r);
+              StringBuffer o = new StringBuffer();
+              while (m.find()) m.appendReplacement(o, m.group().toLowerCase(Locale.ROOT));
+              m.appendTail(o);
+              return o.toString().replaceAll("[ \\t\\u200D]{2,}", " ").trim();
+            }
+
+            static List<Voice> voices(TextToSpeech tts) {
+              List<Voice> out = new ArrayList<>();
+              try {
+                for (Voice v : tts.getVoices())
+                  if (v.getLocale().getLanguage().startsWith("b") && v.getLocale().getLanguage().matches("bn|ben")
+                      && !v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)) out.add(v);
+              } catch (Exception e) {}
+              Collections.sort(out, (a, z) -> a.getName().compareTo(z.getName()));
+              return out;
+            }
+
+            static int say(Context c, TextToSpeech tts, String text, String id) {
+              String want = c.getSharedPreferences("rs_voice", 0).getString("name", "");
+              for (Voice v : voices(tts)) if (v.getName().equals(want)) { tts.setVoice(v); break; }
+              return tts.speak(clean(text), TextToSpeech.QUEUE_ADD, null, id);
+            }
+
+            static String next(Context c, TextToSpeech tts) {
+              List<Voice> all = voices(tts);
+              if (all.isEmpty()) return "ফোনে বাংলা কণ্ঠ পাওয়া যায়নি";
+              String want = c.getSharedPreferences("rs_voice", 0).getString("name", "");
+              int i = 0;
+              for (int k = 0; k < all.size(); k++) if (all.get(k).getName().equals(want)) i = (k + 1) % all.size();
+              c.getSharedPreferences("rs_voice", 0).edit().putString("name", all.get(i).getName()).apply();
+              tts.stop();
+              say(c, tts, "আমি আর এস এ আই। এই কণ্ঠে মেসেজ পড়ব।", "test");
+              return "কণ্ঠ " + (i + 1) + "/" + all.size();
+            }
+          }
+          EOF
+          cat > apk/app/src/main/java/com/rsai/app/RsNotify.java <<'EOF'
+          package com.rsai.app;
+          import android.app.*;
+          import android.content.*;
+          import android.os.*;
+          import android.service.notification.*;
+          import android.speech.tts.TextToSpeech;
+          import java.util.*;
+
+          public class RsNotify extends NotificationListenerService {
+            static final long WAIT = 10 * 60 * 1000L, QUIET = 6 * 60 * 60 * 1000L;
+            static final String MAIL = "com.google.android.gm";
+            static final List<String> CHAT = Arrays.asList("com.whatsapp", "com.whatsapp.w4b", "com.facebook.orca", "org.telegram.messenger", "com.google.android.apps.messaging", "com.samsung.android.messaging", "com.imo.android.imoim");
+            static final String REPLY = "হ্যালো, আমি স্যারের অ্যাসিস্ট্যান্ট। স্যার এখন উত্তর দিতে পারছেন না। কিছু বলার থাকলে আমাকে বলুন, আমি স্যারকে জানিয়ে দেব।";
+            final Handler h = new Handler(Looper.getMainLooper());
+            final Map<String, Runnable> pending = new HashMap<>();
+            final Map<String, Long> replied = new HashMap<>();
+            final Map<String, String> seen = new HashMap<>();
+            TextToSpeech tts;
+
+            @Override public void onCreate() {
+              super.onCreate();
+              tts = Voz.make(this, s -> { if (s == TextToSpeech.SUCCESS) tts.setLanguage(new Locale("bn", "BD")); });
+            }
+
+            @Override public void onNotificationPosted(StatusBarNotification n) {
+              String pkg = n.getPackageName();
+              boolean mail = MAIL.equals(pkg);
+              Notification x = n.getNotification();
+              if ((!mail && !CHAT.contains(pkg)) || (x.flags & (Notification.FLAG_GROUP_SUMMARY | Notification.FLAG_ONGOING_EVENT)) != 0) return;
+              CharSequence who = x.extras.getCharSequence(Notification.EXTRA_TITLE), msg = x.extras.getCharSequence(Notification.EXTRA_TEXT);
+              if (who == null || msg == null) return;
+              String key = n.getKey();
+              Parcelable[] all = x.extras.getParcelableArray(Notification.EXTRA_MESSAGES);
+              if (all != null && all.length > 0 && ((Bundle) all[all.length - 1]).getCharSequence("sender") == null) { cancel(key); return; }
+              if (msg.toString().equals(seen.put(key, msg.toString()))) return;
+              if (msg.toString().matches("(?is).*(otp|code|pin|password|কোড|পিন).*")) return;
+              String name = Voz.clean(who.toString().replaceAll("\\s*\\(\\d+ [^)]*\\)", ""));
+              String body = Voz.clean(msg.toString());
+              if (body.matches("(?i)\\d+ new messages?.*")) return;
+              if (name.isEmpty()) name = "অজানা একজন";
+              if (body.matches("(?i)(animated )?(sticker|gif)|স্টিকার")) body = "";
+              String line = name + (mail ? " এর মেইল" : "") + (body.isEmpty() ? "" : "। " + body);
+              SharedPreferences p = getSharedPreferences("rs_inbox", 0);
+              String log = p.getString("new", "") + line + "\n";
+              p.edit().putString("new", log.substring(Math.max(0, log.length() - 2000))).apply();
+              Voz.say(this, tts, line, "n");
+
+              if (mail || x.extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION) || x.actions == null) return;
+              String id = pkg + "|" + who;
+              Long last = replied.get(id);
+              if (pending.containsKey(key) || (last != null && System.currentTimeMillis() - last < QUIET)) return;
+              for (Notification.Action a : x.actions) {
+                RemoteInput[] in = a.getRemoteInputs();
+                if (in == null || in.length == 0) continue;
+                Runnable r = () -> {
+                  pending.remove(key);
+                  Intent i = new Intent();
+                  Bundle b = new Bundle();
+                  for (RemoteInput ri : in) b.putCharSequence(ri.getResultKey(), REPLY);
+                  RemoteInput.addResultsToIntent(in, i, b);
+                  try { a.actionIntent.send(this, 0, i); replied.put(id, System.currentTimeMillis()); } catch (PendingIntent.CanceledException e) {}
+                };
+                pending.put(key, r);
+                h.postDelayed(r, WAIT);
+                return;
+              }
+            }
+
+            void cancel(String key) { Runnable r = pending.remove(key); if (r != null) h.removeCallbacks(r); }
+            @Override public void onNotificationRemoved(StatusBarNotification n) { cancel(n.getKey()); seen.remove(n.getKey()); }
+            @Override public void onListenerDisconnected() { h.removeCallbacksAndMessages(null); pending.clear(); }
+            @Override public void onDestroy() { h.removeCallbacksAndMessages(null); if (tts != null) tts.shutdown(); super.onDestroy(); }
           }
           EOF
           cat > apk/app/src/main/java/com/rsai/app/KeepService.java <<'EOF'
@@ -371,6 +575,24 @@ jobs:
               dispatchGesture(new GestureDescription.Builder().addStroke(new GestureDescription.StrokeDescription(p, 0, ms)).build(), null, null);
             }
 
+            AccessibilityNodeInfo find(AccessibilityNodeInfo n, String want) {
+              if (n == null) return null;
+              String s = (String.valueOf(n.getText()) + " " + String.valueOf(n.getContentDescription())).toLowerCase();
+              boolean hit;
+              if (want.equals("latest")) hit = s.matches("(?s).*(\\d:\\d\\d|second|minute).*");
+              else {
+                String[] t = want.split(":");
+                int m = 0, sec = 0;
+                try { m = Integer.parseInt(t[0].trim()); sec = Integer.parseInt(t[t.length - 1].trim()); } catch (Exception e) { return null; }
+                String words = (m > 0 ? m + " minutes? ?,? ?" : "") + sec + " seconds?";
+                hit = s.matches("(?s).*(?<![\\d:])0?" + m + ":" + String.format(java.util.Locale.US, "%02d", sec) + "(?![\\d:]).*")
+                   || s.matches("(?s).*(?<!\\d" + (m == 0 ? "|minute |minutes " : "") + ")(?<!minute, |minutes, )" + words + ".*");
+              }
+              if (hit && n.isVisibleToUser()) return n;
+              for (int i = 0; i < n.getChildCount(); i++) { AccessibilityNodeInfo r = find(n.getChild(i), want); if (r != null) return r; }
+              return null;
+            }
+
             synchronized String run(String cmd, int id, String text, boolean ok) {
               AccessibilityNodeInfo root = getRootInActiveWindow();
               if (root == null) return "No screen available";
@@ -384,6 +606,13 @@ jobs:
                 boolean up = text.equals("up");
                 swipe(w / 2, ht * (up ? 0.35f : 0.7f), w / 2, ht * (up ? 0.7f : 0.35f), 300); return "done";
               }
+              if (cmd.equals("video")) {
+                AccessibilityNodeInfo v = find(root, text.trim().toLowerCase());
+                if (v == null) return "No video with duration " + text + " visible. Make sure the picker is open, or scroll and try again.";
+                Rect q = new Rect(); v.getBoundsInScreen(q);
+                swipe(q.centerX(), q.centerY(), q.centerX(), q.centerY(), 80);
+                return "video selected";
+              }
               if (id < 0 || id >= nodes.size()) return "Unknown element, read the screen again";
               AccessibilityNodeInfo n = nodes.get(id);
               if (!n.refresh()) return "Screen changed, read it again";
@@ -391,15 +620,30 @@ jobs:
                 Bundle a = new Bundle(); a.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
                 return n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, a) ? "typed" : "could not type";
               }
+              String name = deep(n, 0).toLowerCase();
+              boolean publish = text.equals("uploadok") && pkg.contains("youtube") && name.matches("upload( short| video)?|আপলোড( করুন)?");
+              if (publish) ok = true;
               if (!ok && deep(n, 0).toLowerCase().matches("(upload|upload short|upload video|publish|post|share|send|delete|remove|pay|buy|confirm|পোস্ট|পাঠান|আপলোড|আপলোড করুন|মুছুন)")) return "CONFIRM";
               for (AccessibilityNodeInfo p = n; p != null; p = p.getParent())
-                if (p.isClickable()) return p.performAction(AccessibilityNodeInfo.ACTION_CLICK) ? "tapped" : "tap failed";
+                if (p.isClickable()) return p.performAction(AccessibilityNodeInfo.ACTION_CLICK) ? (publish ? "uploaded" : "tapped") : "tap failed";
               Rect r = new Rect(); n.getBoundsInScreen(r); swipe(r.centerX(), r.centerY(), r.centerX(), r.centerY(), 60); return "tapped";
             }
           }
           EOF
+      - name: Signing key
+        env:
+          KEY: ${{ secrets.DEBUG_KEYSTORE }}
+        run: |
+          test -n "$KEY" || { echo "DEBUG_KEYSTORE secret missing"; exit 1; }
+          mkdir -p ~/.android && echo "$KEY" | base64 -d > ~/.android/debug.keystore
+          echo "android.useAndroidX=true" >> apk/gradle.properties
       - name: Build
         run: cd apk && gradle assembleDebug --no-daemon
+      - name: Check signing SHA-1
+        run: |
+          TOOL=$(ls $ANDROID_HOME/build-tools/*/apksigner | sort -V | tail -1)
+          $TOOL verify --print-certs apk/app/build/outputs/apk/debug/app-debug.apk | tee cert.txt
+          grep -i 608f07822b1fe7ab042eb90a04bdbcc60526910b cert.txt || { echo "SHA-1 MISMATCH"; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: RS-AI-APK
