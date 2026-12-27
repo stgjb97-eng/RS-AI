@@ -234,9 +234,40 @@ jobs:
             }
             @Override public void onBackPressed() { moveTaskToBack(true); }
 
+            android.app.Dialog gate;
+            int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
+            android.graphics.drawable.GradientDrawable box(int fill, int line) {
+              android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable();
+              d.setColor(fill); d.setCornerRadius(dp(14)); d.setStroke(dp(1), line);
+              return d;
+            }
+            android.widget.TextView label(android.widget.LinearLayout parent, String t, int size, int color, int top) {
+              android.widget.TextView v = new android.widget.TextView(this);
+              v.setText(t); v.setTextSize(size); v.setTextColor(color); v.setGravity(android.view.Gravity.CENTER);
+              android.widget.LinearLayout.LayoutParams l = new android.widget.LinearLayout.LayoutParams(-1, -2);
+              l.topMargin = dp(top); parent.addView(v, l);
+              return v;
+            }
             void login() {
               if (com.google.android.gms.auth.api.signin.GoogleSignIn.getLastSignedInAccount(this) != null) return;
-              startActivityForResult(com.google.android.gms.auth.api.signin.GoogleSignIn.getClient(this, new com.google.android.gms.auth.api.signin.GoogleSignInOptions.Builder(com.google.android.gms.auth.api.signin.GoogleSignInOptions.DEFAULT_SIGN_IN).requestEmail().build()).getSignInIntent(), 6);
+              android.widget.LinearLayout page = new android.widget.LinearLayout(this);
+              page.setOrientation(1); page.setGravity(android.view.Gravity.CENTER);
+              page.setPadding(dp(28), dp(28), dp(28), dp(28));
+              page.setBackgroundColor(0xFF0B0F17);
+              android.widget.ImageView logo = new android.widget.ImageView(this);
+              logo.setImageResource(R.drawable.logo);
+              page.addView(logo, new android.widget.LinearLayout.LayoutParams(dp(96), dp(96)));
+              label(page, "RS AI", 28, 0xFFF1F5F9, 20).setTypeface(null, 1);
+              label(page, "আপনার ব্যক্তিগত অ্যাসিস্ট্যান্ট", 15, 0xFF94A3B8, 6);
+              android.widget.TextView go = label(page, "Google দিয়ে সাইন ইন করুন", 16, 0xFF0B0F17, 48);
+              go.setBackground(box(0xFFF1F5F9, 0xFFF1F5F9)); go.setPadding(0, dp(15), 0, dp(15));
+              go.setOnClickListener(v -> startActivityForResult(com.google.android.gms.auth.api.signin.GoogleSignIn.getClient(this, new com.google.android.gms.auth.api.signin.GoogleSignInOptions.Builder(com.google.android.gms.auth.api.signin.GoogleSignInOptions.DEFAULT_SIGN_IN).requestEmail().build()).getSignInIntent(), 6));
+              android.widget.TextView skip = label(page, "এখন না", 15, 0xFF94A3B8, 12);
+              skip.setBackground(box(0xFF0B0F17, 0xFF273244)); skip.setPadding(0, dp(14), 0, dp(14));
+              skip.setOnClickListener(v -> gate.dismiss());
+              gate = new android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+              gate.setContentView(page);
+              gate.show();
             }
 
             @Override protected void onActivityResult(int req, int res, Intent data) {
@@ -244,6 +275,7 @@ jobs:
                 try {
                   String email = com.google.android.gms.auth.api.signin.GoogleSignIn.getSignedInAccountFromIntent(data).getResult(com.google.android.gms.common.api.ApiException.class).getEmail();
                   android.widget.Toast.makeText(this, "লগইন হয়েছে: " + email, 1).show();
+                  if (gate != null) gate.dismiss();
                 } catch (com.google.android.gms.common.api.ApiException e) {
                   android.widget.Toast.makeText(this, "লগইন হয়নি, কোড " + e.getStatusCode(), 1).show();
                 }
