@@ -28,6 +28,7 @@ jobs:
             compileSdk 35
             defaultConfig { applicationId 'com.rsai.app'; minSdk 24; targetSdk 35; versionCode 1; versionName '1.0' }
           }
+          dependencies { implementation 'com.google.android.gms:play-services-auth:21.3.0' }
           EOF
           cat > apk/app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
@@ -123,6 +124,7 @@ jobs:
                 }
               });
               web.loadUrl(SITE);
+            login();
             }
 
             @Override protected void onResume() {
@@ -232,7 +234,21 @@ jobs:
             }
             @Override public void onBackPressed() { moveTaskToBack(true); }
 
+            void login() {
+              if (com.google.android.gms.auth.api.signin.GoogleSignIn.getLastSignedInAccount(this) != null) return;
+              startActivityForResult(com.google.android.gms.auth.api.signin.GoogleSignIn.getClient(this, new com.google.android.gms.auth.api.signin.GoogleSignInOptions.Builder(com.google.android.gms.auth.api.signin.GoogleSignInOptions.DEFAULT_SIGN_IN).requestEmail().build()).getSignInIntent(), 6);
+            }
+
             @Override protected void onActivityResult(int req, int res, Intent data) {
+              if (req == 6) {
+                try {
+                  String email = com.google.android.gms.auth.api.signin.GoogleSignIn.getSignedInAccountFromIntent(data).getResult(com.google.android.gms.common.api.ApiException.class).getEmail();
+                  android.widget.Toast.makeText(this, "লগইন হয়েছে: " + email, 1).show();
+                } catch (com.google.android.gms.common.api.ApiException e) {
+                  android.widget.Toast.makeText(this, "লগইন হয়নি, কোড " + e.getStatusCode(), 1).show();
+                }
+                return;
+              }
               if (req == 4 && res == RESULT_OK && data != null)
                 launch(new Intent(this, KeepService.class).setAction("share").putExtra("code", res).putExtra("data", data));
               if (req == 2 && files != null) {
@@ -512,6 +528,13 @@ jobs:
             }
           }
           EOF
+      - name: Signing key
+        env:
+          KEY: ${{ secrets.DEBUG_KEYSTORE }}
+        run: |
+          test -n "$KEY" || { echo "DEBUG_KEYSTORE secret missing"; exit 1; }
+          mkdir -p ~/.android && echo "$KEY" | base64 -d > ~/.android/debug.keystore
+          echo "android.useAndroidX=true" >> apk/gradle.properties
       - name: Build
         run: cd apk && gradle assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
