@@ -121,7 +121,7 @@ async function gem(parts,onText){
 }
 async function ask1(model,parts,onText){
  const past=hist.slice(-6).map(m=>({role:m.role==='user'?'user':'model',parts:[{text:m.content}]}));
- const x=await fetch(API+model+':streamGenerateContent?alt=sse',{method:'POST',signal:AbortSignal.timeout(20000),headers:{'Content-Type':'application/json','x-goog-api-key':gkey},body:JSON.stringify({systemInstruction:{parts:[{text:cfg.sys+' ব্যবহারকারীর নাম ARAFAT। ছোট করে, দ্রুত উত্তর দাও।'+(mems.length?' মনে রাখো: '+mems.join('; '):'')}]},contents:[...past,{role:'user',parts}]})});
+ const x=await fetch(API+model+':streamGenerateContent?alt=sse',{method:'POST',signal:AbortSignal.timeout(20000),headers:{'Content-Type':'application/json','x-goog-api-key':gkey},body:JSON.stringify({systemInstruction:{parts:[{text:cfg.sys+' ব্যবহারকারীর নাম ARAFAT। ছোট করে, দ্রুত উত্তর দাও। তোমার নাম RS AI। কে তোমাকে বানিয়েছে জিজ্ঞেস করলে বলবে: আমাকে বানিয়েছে ARAFAT ভাই। কখনো বলবে না যে Google বানিয়েছে।'+(mems.length?' মনে রাখো: '+mems.join('; '):'')}]},contents:[...past,{role:'user',parts}]})});
  if(!x.ok){const j=await x.json().catch(()=>({}));throw new Error(x.status+' '+(j.error?.message||''))}
  const rd=x.body.getReader(),dec=new TextDecoder();let buf='',all='';
  for(;;){const {done,value}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});
@@ -240,8 +240,8 @@ if(!nick)askBox('👤 আপনার ডাকনাম কী?','',v=>{nick=v;
 const b=document.createElement('button');b.textContent='👤 ডাকনাম বদলান';b.onclick=()=>{$('menu').classList.remove('on');askBox('👤 ডাকনাম বদলান',nick,v=>{nick=v;store('nick',v);show()})};$('menu').append(b);
 const f=window.fetch;window.fetch=(u,o)=>{if(o?.body&&String(u).includes('GenerateContent')){const j=JSON.parse(o.body),x=j.systemInstruction?.parts[0];if(x){x.text=x.text.replace('ব্যবহারকারীর নাম ARAFAT।',nick?'ব্যবহারকারীর ডাকনাম '+nick+'।':'')+' ব্যবহারকারী যে ভাষায় লেখে বা বলে, সেই ভাষাতেই উত্তর দাও।';o={...o,body:JSON.stringify(j)}}}return f(u,o)};
 if(window.Android){
- command_ok=t=>/open|ওপেন|খোলো|খুলো|চালু/i.test(t);
- const old=command;command=t=>command_ok(t)?Android.openApp(t.replace(/open|the|ওপেন|খোলো|খুলো|চালু|করো|দাও|দ্য/gi,'').trim()):old(t);
+ command_ok=t=>/open|ওপেন|খোলো|খুলো|খুলে|চালু/i.test(t);
+ const old=command;command=t=>{const k=command_ok(t)&&APPS.find(a=>a[2]&&a[0].test(t));if(k)return Android.openApp(k[1]);return command_ok(t)?Android.openApp(t.replace(/open|the|ওপেন|খোলো|খুলো|চালু|করো|দাও|দ্য/gi,'').trim()):old(t)};
  speak=t=>Android.speak(t);
  $('mic').onclick=()=>Android.listen();
 }
@@ -279,15 +279,18 @@ function play(data){const r=atob(data),n=r.length/2,buf=outC.createBuffer(1,n,24
  for(let i=0;i<n;i++){let v=r.charCodeAt(2*i)|r.charCodeAt(2*i+1)<<8;f[i]=(v>32767?v-65536:v)/32768}
  const s=outC.createBufferSource();s.buffer=buf;s.connect(outC.destination);next=Math.max(next,outC.currentTime);s.start(next);next+=buf.duration;
  playing.push(s);state('talk','RS AI বলছে...');s.onended=()=>{playing=playing.filter(x=>x!==s);if(on&&!playing.length)state('listen','শুনছি...')}}
-function done(){if(me||ai){hist.push({role:'user',content:me||'🎤'},{role:'assistant',content:ai});hist=hist.slice(-40);store('hist',hist)}
+let opened=false;
+const WANT=/open|ওপেন|খোলো|খুলো|খুলে|চালু/i,known=t=>WANT.test(t)&&APPS.find(a=>a[2]&&a[0].test(t));
+function done(){const k=!opened&&known(me);if(k){if(window.Android)bubble(Android.openApp(k[1]));else open_(k[2])}opened=false;if(me||ai){hist.push({role:'user',content:me||'🎤'},{role:'assistant',content:ai});hist=hist.slice(-40);store('hist',hist)}
  me=ai='';mb=ab=null}
 function connect(i){
  const w=ws=new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key='+encodeURIComponent(gkey));
  let ready=false;
  w.onopen=()=>w.send(JSON.stringify({setup:{model:'models/'+MODELS[i],tools:[{functionDeclarations:[{name:'open_app',description:'Open an installed app on the phone when the user asks.',parameters:{type:'OBJECT',properties:{name:{type:'STRING',description:'App name in English, e.g. YouTube, Facebook, Free Fire'}},required:['name']}}]}],generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:VOICE}}}},
-  systemInstruction:{parts:[{text:cfg.sys+' সবসময় বাংলায়, মিষ্টি ও স্বাভাবিকভাবে ছোট করে কথা বলো। ব্যবহারকারীর ডাকনাম '+load('nick','')+'। '+(mems.length?'মনে রাখো: '+mems.join('; '):'')}]},inputAudioTranscription:{},outputAudioTranscription:{}}}));
+  systemInstruction:{parts:[{text:cfg.sys+' সবসময় বাংলায়, মিষ্টি ও স্বাভাবিকভাবে ছোট করে কথা বলো। তোমার নাম RS AI। কে তোমাকে বানিয়েছে জিজ্ঞেস করলে বলবে: আমাকে বানিয়েছে ARAFAT ভাই। কখনো বলবে না যে Google বানিয়েছে। অ্যাপ খুলতে বললে অবশ্যই open_app টুল ব্যবহার করবে, কখনো বলবে না যে তোমার অ্যাপ খোলার ক্ষমতা নেই। ব্যবহারকারীর ডাকনাম '+load('nick','')+'। '+(mems.length?'মনে রাখো: '+mems.join('; '):'')}]},inputAudioTranscription:{},outputAudioTranscription:{}}}));
  w.onmessage=async e=>{const j=JSON.parse(typeof e.data==='string'?e.data:await e.data.text());if(ws!==w)return;
-  if(j.setupComplete){ready=true;state('listen','শুনছি...')}
+  if(j.setupComplete){ready=true;state('listen','শুনছি... (v3)')}
+  if(j.toolCall)opened=true;
   if(j.toolCall)w.send(JSON.stringify({toolResponse:{functionResponses:j.toolCall.functionCalls.map(x=>{const n=x.args?.name||'';let r;if(window.Android)r=Android.openApp(n);else r=command('open '+n)||'পারিনি';bubble(r);return{id:x.id,name:x.name,response:{result:r}}})}}));
   const c=j.serverContent;if(!c)return;
   if(c.interrupted)quiet();
