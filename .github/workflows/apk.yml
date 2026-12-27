@@ -32,6 +32,11 @@ jobs:
           cat > apk/app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
             <uses-permission android:name="android.permission.INTERNET"/>
+            <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+            <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
+            <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"/>
+            <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+            <uses-permission android:name="android.permission.WAKE_LOCK"/>
             <uses-permission android:name="android.permission.RECORD_AUDIO"/>
             <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
             <queries>
@@ -42,6 +47,7 @@ jobs:
               <activity android:name=".MainActivity" android:exported="true" android:theme="@android:style/Theme.Black.NoTitleBar" android:configChanges="orientation|screenSize|keyboardHidden">
                 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
               </activity>
+              <service android:name=".KeepService" android:exported="false" android:foregroundServiceType="microphone|mediaProjection"/>
             </application>
           </manifest>
           EOF
@@ -60,11 +66,16 @@ jobs:
 
           public class MainActivity extends Activity {
             static final String SITE = "https://stgjb97-eng.github.io/RS-AI/";
+            static WebView page;
+            static void js(String s) { WebView p = page; if (p != null) p.post(() -> p.evaluateJavascript(s, null)); }
             WebView web; TextToSpeech tts; ValueCallback<Uri[]> files;
 
             @Override protected void onCreate(Bundle b) {
               super.onCreate(b);
-              web = new WebView(this);
+              web = new WebView(this) {
+                @Override protected void onWindowVisibilityChanged(int v) { super.onWindowVisibilityChanged(android.view.View.VISIBLE); }
+              };
+              page = web;
               setContentView(web);
               web.setFitsSystemWindows(true);
               tts = new TextToSpeech(this, s -> { if (s == TextToSpeech.SUCCESS) tts.setLanguage(new Locale("bn", "BD")); });
@@ -73,7 +84,7 @@ jobs:
               web.addJavascriptInterface(new Bridge(), "Android");
               web.getSettings().setMediaPlaybackRequiresUserGesture(false);
               if (checkSelfPermission("android.permission.RECORD_AUDIO") != android.content.pm.PackageManager.PERMISSION_GRANTED)
-                requestPermissions(new String[]{"android.permission.RECORD_AUDIO"}, 3);
+                requestPermissions(new String[]{"android.permission.RECORD_AUDIO", "android.permission.POST_NOTIFICATIONS"}, 3);
               web.setWebViewClient(new WebViewClient() {
                 @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                   String u = r.getUrl().toString();
@@ -106,6 +117,13 @@ jobs:
             }
 
             class Bridge {
+              @JavascriptInterface public void startBg() { run(null); }
+              @JavascriptInterface public void stopBg() { stopService(new Intent(MainActivity.this, KeepService.class)); }
+              @JavascriptInterface public void stopShare() { run("unshare"); }
+              @JavascriptInterface public void shareScreen() {
+                runOnUiThread(() -> startActivityForResult(((android.media.projection.MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE)).createScreenCaptureIntent(), 4));
+              }
+
               @JavascriptInterface public void speak(String t) { tts.speak(t, TextToSpeech.QUEUE_ADD, null, "rs"); }
 
               @JavascriptInterface public void listen() {
@@ -155,7 +173,15 @@ jobs:
               }
             }
 
+            void run(String action) { launch(new Intent(this, KeepService.class).setAction(action)); }
+            void launch(Intent s) {
+              try { if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(s); else startService(s); } catch (Exception e) {}
+            }
+            @Override public void onBackPressed() { moveTaskToBack(true); }
+
             @Override protected void onActivityResult(int req, int res, Intent data) {
+              if (req == 4 && res == RESULT_OK && data != null)
+                launch(new Intent(this, KeepService.class).setAction("share").putExtra("code", res).putExtra("data", data));
               if (req == 2 && files != null) {
                 files.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(res, data));
                 files = null;
@@ -166,7 +192,98 @@ jobs:
               }
             }
 
-            @Override protected void onDestroy() { tts.shutdown(); super.onDestroy(); }
+            @Override protected void onDestroy() { page = null; stopService(new Intent(this, KeepService.class)); tts.shutdown(); super.onDestroy(); }
+          }
+          EOF
+          cat > apk/app/src/main/java/com/rsai/app/KeepService.java <<'EOF'
+          package com.rsai.app;
+          import android.app.*;
+          import android.content.*;
+          import android.graphics.Bitmap;
+          import android.hardware.display.VirtualDisplay;
+          import android.media.Image;
+          import android.media.ImageReader;
+          import android.media.projection.MediaProjection;
+          import android.media.projection.MediaProjectionManager;
+          import android.os.*;
+          import android.util.DisplayMetrics;
+
+          public class KeepService extends Service {
+            MediaProjection mp; VirtualDisplay vd; ImageReader ir;
+            final Handler h = new Handler(Looper.getMainLooper());
+            @Override public IBinder onBind(Intent i) { return null; }
+
+            Notification note(boolean share) {
+              Notification.Builder b;
+              if (Build.VERSION.SDK_INT >= 26) {
+                getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("rs", "RS AI", NotificationManager.IMPORTANCE_LOW));
+                b = new Notification.Builder(this, "rs");
+              } else b = new Notification.Builder(this);
+              PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE);
+              PendingIntent off = PendingIntent.getService(this, 1, new Intent(this, KeepService.class).setAction("stop"), PendingIntent.FLAG_IMMUTABLE);
+              return b.setSmallIcon(android.R.drawable.ic_btn_speak_now).setContentTitle("RS AI চালু আছে")
+                .setContentText(share ? "মাইক ও স্ক্রিন শেয়ার চলছে" : "মাইক চালু আছে").setContentIntent(open).setOngoing(true)
+                .addAction(android.R.drawable.ic_delete, "বন্ধ করো", off).build();
+            }
+
+            void front(boolean share) {
+              int t = 0;
+              if (Build.VERSION.SDK_INT >= 30) t |= 128;
+              if (share && Build.VERSION.SDK_INT >= 29) t |= 32;
+              if (Build.VERSION.SDK_INT >= 29 && t != 0) startForeground(1, note(share), t);
+              else startForeground(1, note(share));
+            }
+
+            @Override public int onStartCommand(Intent i, int f, int id) {
+              String a = i == null ? null : i.getAction();
+              try {
+                if ("stop".equals(a)) { MainActivity.js("rsStop()"); stopSelf(); }
+                else if ("share".equals(a)) { front(true); capture(i.getIntExtra("code", 0), (Intent) i.getParcelableExtra("data")); }
+                else if ("unshare".equals(a)) { endShare(); front(false); }
+                else front(mp != null);
+              } catch (Exception e) { MainActivity.js("rsShare&&rsShare(false)"); }
+              return START_NOT_STICKY;
+            }
+
+            void capture(int code, Intent data) {
+              mp = ((MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE)).getMediaProjection(code, data);
+              mp.registerCallback(new MediaProjection.Callback() {
+                @Override public void onStop() { endShare(); }
+              }, h);
+              DisplayMetrics d = getResources().getDisplayMetrics();
+              final int w = 540, ht = 540 * d.heightPixels / d.widthPixels;
+              ir = ImageReader.newInstance(w, ht, 1, 2);
+              vd = mp.createVirtualDisplay("rs", w, ht, d.densityDpi, 16, ir.getSurface(), null, h);
+              MainActivity.js("rsShare&&rsShare(true)");
+              h.post(new Runnable() {
+                @Override public void run() {
+                  if (ir == null) return;
+                  try (Image im = ir.acquireLatestImage()) {
+                    if (im != null) {
+                      Image.Plane p = im.getPlanes()[0];
+                      Bitmap full = Bitmap.createBitmap(p.getRowStride() / p.getPixelStride(), ht, Bitmap.Config.ARGB_8888);
+                      full.copyPixelsFromBuffer(p.getBuffer());
+                      java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+                      Bitmap.createBitmap(full, 0, 0, w, ht).compress(Bitmap.CompressFormat.JPEG, 60, o);
+                      MainActivity.js("rsFrame('" + android.util.Base64.encodeToString(o.toByteArray(), android.util.Base64.NO_WRAP) + "')");
+                    }
+                  } catch (Exception e) {}
+                  h.postDelayed(this, 1500);
+                }
+              });
+            }
+
+            void endShare() {
+              h.removeCallbacksAndMessages(null);
+              if (vd != null) vd.release();
+              if (ir != null) ir.close();
+              MediaProjection old = mp;
+              vd = null; ir = null; mp = null;
+              if (old != null) old.stop();
+              MainActivity.js("rsShare&&rsShare(false)");
+            }
+
+            @Override public void onDestroy() { endShare(); super.onDestroy(); }
           }
           EOF
       - name: Build
