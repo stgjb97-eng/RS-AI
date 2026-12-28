@@ -42,6 +42,8 @@ jobs:
             <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
             <uses-permission android:name="android.permission.WAKE_LOCK"/>
             <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+            <uses-permission android:name="android.permission.CAMERA"/>
+            <uses-feature android:name="android.hardware.camera" android:required="false"/>
             <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
             <queries>
               <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
@@ -118,8 +120,16 @@ jobs:
               web.setWebChromeClient(new WebChromeClient() {
                 @Override public void onPermissionRequest(PermissionRequest p) {
                   runOnUiThread(() -> {
-                    if (SITE.startsWith(p.getOrigin().toString())) p.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
-                    else p.deny();
+                    if (!SITE.startsWith(p.getOrigin().toString())) { p.deny(); return; }
+                    java.util.List<String> ok = new java.util.ArrayList<>();
+                    for (String res : p.getResources()) {
+                      if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res)) ok.add(res);
+                      if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(res)) {
+                        if (checkSelfPermission("android.permission.CAMERA") == android.content.pm.PackageManager.PERMISSION_GRANTED) ok.add(res);
+                        else requestPermissions(new String[]{"android.permission.CAMERA"}, 6);
+                      }
+                    }
+                    if (ok.isEmpty()) p.deny(); else p.grant(ok.toArray(new String[0]));
                   });
                 }
                 @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
@@ -218,6 +228,7 @@ jobs:
                 });
               }
               @JavascriptInterface public void setTalk(boolean on) { flag("talk", on); }
+              @JavascriptInterface public void askCamera() { runOnUiThread(() -> requestPermissions(new String[]{"android.permission.CAMERA"}, 6)); }
               @JavascriptInterface public String getMessages() { return getSharedPreferences("rs_inbox", 0).getString("new", ""); }
               @JavascriptInterface public boolean getRead() { return getSharedPreferences("rs_set", 0).getBoolean("read", false); }
               @JavascriptInterface public void setRead(boolean on) { flag("read", on); if (!on) Voz.stop(tts); }
