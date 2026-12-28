@@ -405,7 +405,7 @@ window.voiceGate=(f,send)=>{const r=rms(f);lvl=Math.max(lvl,r);
   if(sim>=load('vth2',.42)){chunks.forEach(send);for(let i=0;i<8;i++)send(new Float32Array(2048))}else state('listen','অন্য গলা, শুনছি না (মিল '+Math.round(sim*100)+'%)')}).catch(()=>state('listen','ভয়েস চেনার মডেল লোড হয়নি, নেট দেখুন'))};
 const data=new Float32Array(512);
 (function loop(){requestAnimationFrame(loop);if(window.outAn&&$('mic').className==='talk'){outAn.getFloatTimeDomainData(data);lvl=Math.max(lvl,rms(data))}
- const v=$('mic').className?Math.min(1,lvl*7):0;document.querySelectorAll('#wave i').forEach((b,i)=>b.style.height=[9,21,34,21,9][i]+v*[14,24,30,24,14][i]*(.8+Math.random()*.2)+'px');lvl*=.8})();
+ const v=$('mic').className?Math.min(1,lvl*7):0;const gl=$('globe');if(gl){gl.style.transform='translateY('+(-v*10)+'px) scale('+(1+v*.2)+')';gl.style.transition='transform .09s'}document.querySelectorAll('#wave i').forEach((b,i)=>b.style.height=[9,21,34,21,9][i]+v*[14,24,30,24,14][i]*(.8+Math.random()*.2)+'px');lvl*=.8})();
 const say=t=>$('vmsg').textContent=t,meter=v=>$('vp').querySelector('.vbar i').style.width=v+'%';
 const busy=b=>{$('vrec').disabled=$('vfile').disabled=b};
 async function ready(){say('মডেল প্রস্তুত হচ্ছে… (প্রথমবার প্রায় ২৫ MB)');try{await loadNet();return true}catch(e){say('মডেল নামেনি। ইন্টারনেট বদলে (Wi-Fi বা মোবাইল ডেটা) আবার চেষ্টা করুন।');return false}}
@@ -575,7 +575,7 @@ const inb=el('button','','Google দিয়ে সাইন ইন'),syn=el('b
 acc.append(who,inb,syn,out);
 if(A?.getRead){
  const m=card('মেসেজ');
- toggle(m,'মেসেজ পড়ে শোনাও','নতুন মেসেজ এলে মেয়ের কণ্ঠে পড়বে',A.getRead(),v=>A.setRead(v));
+ toggle(m,'মেসেজ পড়ে শোনাও','চালু থাকলে অ্যাপ খুললে নতুন মেসেজ পড়ে শোনাবে',A.getRead(),v=>A.setRead(v));
  toggle(m,'অটো রিপ্লাই','২০ সেকেন্ড উত্তর না দিলে নিজে থেকে রিপ্লাই',A.getReply(),v=>A.setReply(v));
  const t=el('button','','🔊 কণ্ঠ পরীক্ষা করুন');t.onclick=()=>A.testVoice();m.append(t)}
 const talk=card('কথা');
@@ -669,6 +669,7 @@ document.querySelector('header').append(vb);
 const mini=document.createElement('button');mini.id='mini';mini.textContent='🎙️';mini.setAttribute('aria-label','ভয়েসে কথা বলুন');
 mini.onclick=()=>{chatView();$('mic').click()};
 new MutationObserver(()=>mini.classList.toggle('rec',!!$('mic').className)).observe($('mic'),{attributes:true,attributeFilter:['class']});
+window.rsPages={home:voiceView,chat:chatView,set:()=>go('set')};
 window.rsBack=()=>{for(const id of ['nkp','pv','plus','vp','oa','key','memp','menu']){const e=$(id);if(e&&e.classList.contains('on')){const c={nkp:'nkc',pv:'pvx'}[id];if(c)$(c).click();else e.classList.remove('on');return true}}
  if(!$('chat').classList.contains('on')||!body.classList.contains('home')){voiceView();return true}return false};bar.insertBefore(mini,$('send'));
 
@@ -809,5 +810,25 @@ const acc=window.rsAccount;window.rsAccount=()=>{acc?.();window.rsName?.()};
 <script>
 (()=>{const q=document.querySelector('#vp .vq'),base=q.textContent;
 new MutationObserver(()=>{const n=load('nick','');q.textContent=n?base.replace('আরাফাত',n):base.replace('আমার নাম আরাফাত। ','')}).observe(document.getElementById('vp'),{attributes:true,attributeFilter:['class']});})();
+</script>
+<style>
+body nav{gap:0;padding:6px 4px calc(6px + env(safe-area-inset-bottom));border-top:1px solid #262a33;background:#0b0d12;align-items:stretch}
+body nav button[data-t],body nav #scan,body nav #mem,body nav button[data-t="chat"]{flex:1 1 0;min-width:0;height:52px;margin:0;padding:4px 0;border:0;border-radius:12px;background:none;box-shadow:none;font-size:11px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:#9aa0ad}
+body nav button.on,body nav button[data-t].on{color:#fff}
+body nav .ic{width:22px;height:22px}
+body nav #mic,body nav #mic.listen,body nav #mic.talk{flex:1 1 0;min-width:0;width:auto;height:52px;margin:0;padding:0;border:0;background:none;box-shadow:none;display:flex;align-items:center;justify-content:center}
+body nav #mic{position:relative}body nav #mic #orb{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:0;transform:translate(-50%,-50%);display:block}
+body nav #mic #wave{position:absolute;left:50%;top:50%;margin:0;transform:translate(-50%,-50%) scale(.55)}
+section.slide-l{animation:sl .2s ease-out}section.slide-r{animation:sr .2s ease-out}
+@keyframes sl{from{transform:translateX(40px);opacity:.3}}@keyframes sr{from{transform:translateX(-40px);opacity:.3}}
+</style>
+<script>
+(()=>{
+let x=0,y=0,ok=false;
+addEventListener('touchstart',e=>{const t=e.touches[0];x=t.clientX;y=t.clientY;ok=e.touches.length===1&&!!e.target.closest('section')&&!e.target.closest('input,textarea,select,pre,label')},{passive:true});
+addEventListener('touchend',e=>{if(!ok||!window.rsPages)return;const t=e.changedTouches[0],dx=t.clientX-x,dy=t.clientY-y;if(Math.abs(dx)<70||Math.abs(dx)<Math.abs(dy)*1.6)return;
+ const order=['home','chat','set'],now=$('set')?.classList.contains('on')?2:document.body.classList.contains('home')?0:1,next=now+(dx<0?1:-1);if(next<0||next>2)return;
+ rsPages[order[next]]();const s=document.querySelector('section.on');s?.classList.remove('slide-l','slide-r');void s?.offsetWidth;s?.classList.add(dx<0?'slide-l':'slide-r')},{passive:true});
+})();
 </script>
 </body></html>
