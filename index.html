@@ -296,7 +296,7 @@ function playLink(a){const n=String(a.name||''),hit=PLAY.find(p=>p[0].test(n)),u
  bubble(u);if(a.open===true){if(window.Android?.openLink)Android.openLink(u);else window.open(u,'_blank','noopener')}
  return (hit?'Direct link shown in chat: ':'No verified direct link; a Play Store search link for it is shown in chat: ')+u}
 const SEARCH={google:'https://www.google.com/search?q=',youtube:'https://www.youtube.com/results?search_query=',facebook:'https://www.facebook.com/search/top?q=',tiktok:'https://www.tiktok.com/search?q=',telegram:'https://www.google.com/search?q=site%3At.me+'};
-function webLink(a){const q=String(a.query||''),home=/^https:\/\/[a-z0-9.-]+\.[a-z]{2,}\/?$/i.test(a.url||''),u=home?a.url:(SEARCH[String(a.site||'').toLowerCase()]||SEARCH.google)+encodeURIComponent(q);
+function webLink(a){const q=String(a.query||''),home=/^https:\/\/[a-z0-9.-]+\.[a-z]{2,}\/?$/i.test(a.url||''),u=/admin|অ্যাডমিন|এডমিন/i.test(q+' '+(a.url||''))?window.RS_ADMIN:home?a.url:(SEARCH[String(a.site||'').toLowerCase()]||SEARCH.google)+encodeURIComponent(q);
  bubble(u);if(a.open===true){if(window.Android?.openLink)Android.openLink(u);else window.open(u,'_blank','noopener')}
  return (home?'Website link shown in chat: ':'Search link shown in chat (say it is a search link): ')+u}
 const nowBD=()=>new Date().toLocaleString('bn-BD',{timeZone:'Asia/Dhaka',dateStyle:'full',timeStyle:'short'});
@@ -316,7 +316,7 @@ async function phoneCtl(ws0,calls){const out=[];for(const x of calls){const a=x.
   else if(x.name==='open_app'){r=Android.openApp(a.name||'');await new Promise(s=>setTimeout(s,2500))}else r='ignored';
  out.push({id:x.id,name:x.name,response:{result:r}})}
  if(ws===ws0&&ws0.readyState===1)ws0.send(JSON.stringify({toolResponse:{functionResponses:out}}))}
-function done(){if(ab&&window.rich)rich(ab,ai);const k=!opened&&window.rsVipActive?.()&&known(me);if(k){if(window.Android)bubble(Android.openApp(k[1]));else open_(k[2])}opened=false;if(me||ai){hist.push({role:'user',content:me||'🎤'},{role:'assistant',content:ai});hist=hist.slice(-200);store('hist',hist)}
+function done(){if(ab&&window.rich)rich(ab,ai);const k=!opened&&window.rsVipActive?.()&&known(me);if(k){if(window.Android)bubble(Android.openApp(k[1]));else open_(k[2])}opened=false;
  me=ai='';mb=ab=null}
 function connect(i){
  const w=ws=new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key='+encodeURIComponent(gkey));
@@ -334,9 +334,9 @@ function connect(i){
   if(asleep){heard+=c?.inputTranscription?.text||'';if(/(আর\s*এস|\bR\.?\s?S\b|হে).{0,15}(চালু|ওপেন|open|উঠ|on\b)/i.test(heard))wake();else if(c?.turnComplete)heard='';return}
   if(!c)return;
   if(c.interrupted)quiet();
-  if(c.inputTranscription?.text){me+=c.inputTranscription.text;if(/আপলোড|upload/i.test(me))upAsk=true;if(askYes){if(/(^|\s)(না|থাক|no)(\s|$|।)/i.test(me))yes=false;else if(YES.test(me.normalize('NFC')))yes=true}$('hero').style.display='none';mb=mb||bubble('',true);mb.textContent=me;if(/বন্ধ/.test(me)&&(/আর\s*এস|\bR\.?\s?S\b/i.test(me)||me.trim().length<25&&/বন্ধ\s*হ/.test(me))){opened=true;done();sleep();return}}
+  if(c.inputTranscription?.text){me+=c.inputTranscription.text;if(/আপলোড|upload/i.test(me))upAsk=true;if(askYes){if(/(^|\s)(না|থাক|no)(\s|$|।)/i.test(me))yes=false;else if(YES.test(me.normalize('NFC')))yes=true}$('st').textContent=me.slice(-120);if(/বন্ধ/.test(me)&&(/আর\s*এস|\bR\.?\s?S\b/i.test(me)||me.trim().length<25&&/বন্ধ\s*হ/.test(me))){opened=true;done();sleep();return}}
   c.modelTurn?.parts?.forEach(p=>p.inlineData&&play(p.inlineData.data));
-  if(c.outputTranscription?.text){ai+=c.outputTranscription.text;ab=ab||bubble('');ab.textContent=ai;ab.scrollIntoView()}
+  if(c.outputTranscription?.text){ai+=c.outputTranscription.text;$('st').textContent=ai.slice(-120)}
   if(c.turnComplete)done()};
  w.onclose=e=>{if(ws!==w||!on)return;if(!ready&&i+1<MODELS.length)connect(i+1);else if(ready){state('','আবার সংযোগ হচ্ছে...');setTimeout(()=>on&&connect(i),800)}else stop('ভয়েস বন্ধ হলো। '+(e.reason||'আবার মাইকে চাপুন।'))};
 }
@@ -687,7 +687,7 @@ const vb=document.createElement('button');vb.id='voice';vb.textContent='🏠';vb
 document.querySelector('header').append(vb);
 const mini=document.createElement('button');mini.id='mini';mini.textContent='🎙️';mini.setAttribute('aria-label','ভয়েসে কথা বলুন');
 mini.onclick=()=>{chatView();$('mic').click()};
-new MutationObserver(()=>mini.classList.toggle('rec',!!$('mic').className)).observe($('mic'),{attributes:true,attributeFilter:['class']});
+
 window.rsPages={home:voiceView,chat:chatView,set:()=>go('set')};
 window.rsBack=()=>{for(const id of ['nkp','pv','plus','vp','oa','key','memp','menu']){const e=$(id);if(e&&e.classList.contains('on')){const c={nkp:'nkc',pv:'pvx'}[id];if(c)$(c).click();else e.classList.remove('on');return true}}
  if(!$('chat').classList.contains('on')||!body.classList.contains('home')){voiceView();return true}return false};bar.insertBefore(mini,$('send'));
@@ -978,4 +978,48 @@ clean();
 
 <script src="qa.js"></script>
 <script src="offline.js"></script>
+<script>
+/* অ্যাডমিন প্যানেল ও অ্যাপ সম্পর্কে তথ্য */
+(()=>{
+window.RS_ADMIN='https://stgjb97-eng.github.io/RS-AI/admin.html';
+const old=window.persona;
+window.persona=()=>(old?.()||'')+' অ্যাপের তথ্য: RS AI অ্যাডমিন প্যানেলের সঠিক লিঙ্ক '+RS_ADMIN+' — কেউ অ্যাডমিন লিঙ্ক চাইলে ঠিক এটাই দেবে, কখনো সার্চ লিঙ্ক নয়। প্যানেলে Web App URL ও Admin Key দিয়ে লগইন করে: বিকাশ ও নগদ নম্বর বদলানো; প্যাকেজ যোগ ও বদলানো (নাম, দিন, দাম, শর্ত); পেমেন্ট অনুরোধ TrxID দেখে অনুমোদন বা বাতিল; ইউজার দেখা, প্ল্যান চালু, বাড়ানো বা বাতিল। তুমি নিজে প্যানেলে কিছু বদলাতে পারো না, আর Admin Key জানো না। অ্যাপের সেটিংসে আছে: অ্যাপের নাম, AI-এর আচরণ, প্রধান রং, উত্তর পড়ে শোনানো, চ্যাট মুছুন। মেনুতে আছে: Gemini API Key, রিমাইন্ডার, স্মার্ট টুলস, মেমরি, মাইক পারমিশন। যে কাজ আসলে করতে পারোনি, করেছি বলবে না।';
+const cmd=command,ok=command_ok;
+const asks=t=>/admin|অ্যাডমিন|এডমিন/i.test(t)&&/link|লিংক|লিঙ্ক|open|ওপেন|খোলো|খুলো/i.test(t);
+command=t=>{if(!asks(t))return cmd(t);linkBubble('⚙️ অ্যাডমিন প্যানেল খুলুন',RS_ADMIN);return 'অ্যাডমিন প্যানেলের লিঙ্ক: '+RS_ADMIN};
+command_ok=t=>asks(t)||ok(t);
+
+/* হোম থেকে চ্যাটে গেলে হোমের ভয়েস বন্ধ */
+let was=document.body.classList.contains('home');
+new MutationObserver(()=>{const h=document.body.classList.contains('home');if(was&&!h)window.rsStop?.();was=h}).observe(document.body,{attributes:true,attributeFilter:['class']});
+
+/* চ্যাটের মাইক আলাদা: কথা শুধু লেখার ঘরে বসবে, পাঠাবেন আপনি */
+const b=$('mini');let mr=null,wait=false;
+const note=t=>{$('st').textContent=t};
+async function wav(blob){
+ const c=new AudioContext({sampleRate:16000}),a=(await c.decodeAudioData(await blob.arrayBuffer())).getChannelData(0);c.close();
+ const v=new DataView(new ArrayBuffer(44+a.length*2)),w=(o,x)=>[...x].forEach((ch,i)=>v.setUint8(o+i,ch.charCodeAt(0)));
+ w(0,'RIFF');v.setUint32(4,36+a.length*2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,16000,true);v.setUint32(28,32000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,a.length*2,true);
+ a.forEach((x,i)=>v.setInt16(44+i*2,Math.max(-1,Math.min(1,x))*32767,true));
+ return new Promise(ok=>{const f=new FileReader();f.onload=()=>ok(f.result.split(',')[1]);f.readAsDataURL(new Blob([v]))})}
+async function write(blob){
+ wait=true;note('লিখছি...');
+ try{const x=await fetch(API+'models/gemini-flash-lite-latest:generateContent',{method:'POST',signal:AbortSignal.timeout(30000),headers:{'Content-Type':'application/json','x-goog-api-key':gkey},body:JSON.stringify({contents:[{parts:[{text:'Transcribe this audio exactly in the language spoken. Reply with the words only. If there is no speech, reply with nothing.'},{inlineData:{mimeType:'audio/wav',data:await wav(blob)}}]}]})});
+  if(!x.ok)throw Error(x.status);
+  const t=((await x.json()).candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('').trim();
+  if(t)$('q').value=($('q').value+' '+t).trim();note(t?'':'কথা শোনা যায়নি, আবার বলুন')}
+ catch(e){note('ভয়েস লেখা গেল না ('+e.message+')')}
+ wait=false}
+b.onclick=async()=>{
+ if(mr)return mr.stop();if(wait)return;
+ if(!gkey){$('key').classList.add('on');return}
+ window.rsStop?.();
+ try{const st=await navigator.mediaDevices.getUserMedia({audio:true}),parts=[];
+  mr=new MediaRecorder(st);mr.ondataavailable=e=>parts.push(e.data);
+  const limit=setTimeout(()=>mr?.stop(),60000);
+  mr.onstop=()=>{clearTimeout(limit);st.getTracks().forEach(t=>t.stop());mr=null;b.classList.remove('rec');write(new Blob(parts))};
+  mr.start();b.classList.add('rec');note('শুনছি... শেষ হলে আবার মাইকে চাপুন')}
+ catch(e){mr=null;note('মাইক চালু করা যায়নি, পারমিশন দিন')}};
+})();
+</script>
 </body></html>
