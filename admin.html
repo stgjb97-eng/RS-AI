@@ -1,17 +1,60 @@
-<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RS AI VIP Admin</title>
-<style>body{font-family:sans-serif;background:#12061f;color:#fff;padding:12px}input,button{padding:9px;margin:3px;border-radius:8px;border:1px solid #a855f7;background:#2a0f4a;color:#fff;max-width:100%}button{background:#f5b400;color:#000}div.c{border:1px solid #a855f7;border-radius:12px;padding:8px;margin:8px 0;overflow-wrap:anywhere}</style>
-<h2>👑 RS AI VIP Admin</h2><input id="url" placeholder="Web App URL"><input id="key" type="password" placeholder="Admin Key"><button id="go">লগইন / রিফ্রেশ</button><p id="m"></p><main id="out"></main>
+<!doctype html>
+<html lang="bn">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RS AI Admin</title>
+<style>
+:root{--blue:#1456c8;--ink:#14213d;--mute:#5d6b85;--line:#d5ddeb;--bg:#f3f6fb}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,"Noto Sans Bengali",sans-serif;background:var(--bg);color:var(--ink);line-height:1.5}
+header{background:var(--blue);color:#fff;padding:16px 20px;font-size:18px;font-weight:700}
+main{max-width:640px;margin:0 auto;padding:16px}
+.card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:12px;overflow-wrap:anywhere}
+h1{font-size:21px;margin:0 0 4px}h2{font-size:17px;margin:24px 0 10px}p{margin:0;color:var(--mute)}
+label{display:block;font-size:14px;color:var(--mute);margin-top:12px}
+input{width:100%;min-width:0;padding:12px;border:1px solid var(--line);border-radius:8px;font:inherit;color:var(--ink);background:#fff}
+input:focus{outline:2px solid var(--blue);border-color:transparent}
+button{font:inherit;font-weight:600;padding:11px 16px;border-radius:8px;border:1px solid var(--blue);background:var(--blue);color:#fff;cursor:pointer}
+button.alt{background:#fff;color:var(--blue)}
+.row{display:flex;gap:8px;align-items:center}.row input{flex:1}.row button{flex:none}
+.eye{padding:11px 12px;line-height:0}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+.wide{width:100%;margin-top:16px}
+#m{margin-top:10px;min-height:1.5em;text-align:center}
+.tag{display:inline-block;font-size:13px;padding:2px 10px;border-radius:20px;background:#e6eefc;color:var(--blue);font-weight:600}
+[hidden]{display:none!important}
+</style>
+<header>RS AI Admin</header>
+<main>
+<section class="card">
+ <h1>অ্যাডমিন লগইন</h1><p>Web App URL ও Admin Key দিন</p>
+ <form id="f">
+  <label for="url">Web App URL</label>
+  <div class="row"><input id="url" type="url" placeholder="https://script.google.com/…/exec" autocomplete="url"><button type="button" class="alt" data-paste="url">পেস্ট</button></div>
+  <label for="key">Admin Key</label>
+  <div class="row"><input id="key" type="password" autocomplete="current-password">
+   <button type="button" class="alt eye" id="eye" aria-label="পাসওয়ার্ড দেখুন" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path id="slash" d="M4 4l16 16" hidden style="display:none"/></svg></button>
+   <button type="button" class="alt" data-paste="key">পেস্ট</button></div>
+  <button class="wide">লগইন / রিফ্রেশ</button>
+ </form>
+ <p id="m" role="status"></p>
+</section>
+<div id="out"></div>
+</main>
 <script>
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');let d;
-async function call(b){$('m').textContent='…';try{const r=await(await fetch($('url').value.trim(),{method:'POST',body:JSON.stringify({a:'admin_list',key:$('key').value,...b})})).json();if(r.error)throw Error(r.error);d=r;draw();$('m').textContent='ঠিক আছে'}catch(e){$('m').textContent=e.message}}
-function draw(){$('out').innerHTML=`<h3>পেমেন্ট নম্বর</h3><input id="bk" placeholder="বিকাশ" value="${esc(d.pay.bkash)}"><input id="ng" placeholder="নগদ" value="${esc(d.pay.nagad)}">
-<h3>প্যাকেজ (নাম · দিন · দাম · শর্ত)</h3>${d.plans.map(p=>`<div class="c pl" data-id="${esc(p.id)}"><input value="${esc(p.name)}"><input type="number" value="${p.days}"><input type="number" value="${p.price??''}" placeholder="দাম"><input value="${esc(p.note)}" placeholder="শর্ত"></div>`).join('')}<button data-add>+ নতুন প্যাকেজ</button><button data-save>সেভ</button>
-<h3>Payment Request</h3>${d.requests.map(r=>`<div class="c">${esc(r.name)} · ${esc(r.plan)} · ৳${esc(r.price)}<br>${esc(r.method)} ${esc(r.sender)} · <b>${esc(r.trx)}</b> · ${r.status}${r.status==='pending'?`<br><button data-trx="${r.trx}" data-ok="1">Approve</button><button data-trx="${r.trx}">Reject</button>`:''}</div>`).join('')}
-<h3>সব ইউজার</h3>${d.users.map(u=>`<div class="c">${esc(u.name)} ${esc(u.phone)}<br><small>${u.uid}</small><br>${u.until>Date.now()?esc(u.plan)+' · '+new Date(u.until).toLocaleDateString('bn-BD'):'ফ্রি'}<br><input type="number" placeholder="দিন" style="width:80px"><button data-u="${u.uid}">চালু / বাড়ান</button><button data-u="${u.uid}" data-cancel="1">বাতিল</button></div>`).join('')}`}
-$('go').onclick=()=>call();
-$('out').onclick=e=>{const t=e.target,s=t.dataset;
+async function call(b){$('m').textContent='অপেক্ষা করুন…';try{const r=await(await fetch($('url').value.trim(),{method:'POST',body:JSON.stringify({a:'admin_list',key:$('key').value,...b})})).json();if(r.error)throw Error(r.error);d=r;draw();$('m').textContent='ঠিক আছে'}catch(e){$('m').textContent=e.message==='Failed to fetch'?'সংযোগ হয়নি। URL ও ইন্টারনেট দেখুন।':e.message}}
+const until=t=>t-Date.now()>3e12||isNaN(new Date(t))?'আজীবন':new Date(t).toLocaleDateString('bn-BD');
+const status={pending:'যাচাই বাকি',approved:'অনুমোদিত',rejected:'বাতিল'};
+const field=(t,attr)=>`<label>${t}<input ${attr}></label>`;
+function draw(){$('out').innerHTML=`<h2>পেমেন্ট নম্বর</h2><div class="card">${field('বিকাশ',`id="bk" type="tel" value="${esc(d.pay.bkash)}"`)}${field('নগদ',`id="ng" type="tel" value="${esc(d.pay.nagad)}"`)}</div>
+<h2>প্যাকেজ</h2>${d.plans.map(p=>`<div class="card pl" data-id="${esc(p.id)}">${field('নাম',`value="${esc(p.name)}"`)}<div class="two">${field('দিন',`type="number" value="${esc(p.days)}"`)}${field('দাম (টাকা)',`type="number" value="${esc(p.price)}"`)}</div>${field('শর্ত',`value="${esc(p.note)}"`)}</div>`).join('')}
+<div class="row"><button class="alt" data-add>নতুন প্যাকেজ</button><button data-save>সেভ করুন</button></div>
+<h2>পেমেন্ট অনুরোধ</h2>${d.requests.map(r=>`<div class="card"><b>${esc(r.name)}</b> <span class="tag">${esc(status[r.status]||r.status)}</span><p>${esc(r.plan)}, ৳${esc(r.price)}<br>${esc(r.method)} ${esc(r.sender)}<br>TrxID: <b>${esc(r.trx)}</b></p>${r.status==='pending'?`<div class="row" style="margin-top:10px"><button data-trx="${esc(r.trx)}" data-ok="1">অনুমোদন</button><button class="alt" data-trx="${esc(r.trx)}">বাতিল</button></div>`:''}</div>`).join('')||'<div class="card"><p>কোনো অনুরোধ নেই</p></div>'}
+<h2>সব ইউজার</h2>${d.users.map(u=>`<div class="card"><b>${esc(u.name)}</b> ${esc(u.phone)}<p><small>${esc(u.uid)}</small></p><span class="tag">${u.until>Date.now()?esc(u.plan)+', মেয়াদ: '+until(u.until):'ফ্রি'}</span><div class="row" style="margin-top:10px"><input type="number" placeholder="দিন" aria-label="দিন"><button data-u="${esc(u.uid)}">চালু / বাড়ান</button><button class="alt" data-u="${esc(u.uid)}" data-cancel="1">বাতিল</button></div></div>`).join('')}`}
+$('f').onsubmit=e=>{e.preventDefault();call()};
+$('eye').onclick=()=>{const show=$('key').type==='password';$('key').type=show?'text':'password';$('slash').style.display=show?'':'none';$('slash').removeAttribute('hidden');$('eye').setAttribute('aria-pressed',show)};
+document.querySelectorAll('[data-paste]').forEach(b=>b.onclick=async()=>{const i=$(b.dataset.paste);try{const v=await navigator.clipboard.readText();if(!v)throw 0;i.value=v.trim()}catch(e){i.focus();$('m').textContent='ঘরে চেপে ধরে পেস্ট করুন'}});
+$('out').onclick=e=>{const t=e.target.closest('button');if(!t)return;const s=t.dataset;
  if('add'in s){d.plans.push({id:'p'+Date.now(),name:'নতুন VIP',days:1,price:null,note:''});draw()}
- if('save'in s)call({a:'admin_save',pay:{bkash:$('bk').value.trim(),nagad:$('ng').value.trim()},plans:[...document.querySelectorAll('.pl')].map(x=>{const[n,dy,pr,no]=[...x.children].map(i=>i.value);return{id:x.dataset.id,name:n,days:+dy,price:pr===''?null:+pr,note:no}})});
- if(s.trx&&confirm((s.ok?'Approve ':'Reject ')+s.trx+'? আগে বিকাশ/নগদ অ্যাপে মিলিয়ে নিন।'))call({a:'admin_decide',trx:s.trx,ok:!!s.ok});
+ if('save'in s)call({a:'admin_save',pay:{bkash:$('bk').value.trim(),nagad:$('ng').value.trim()},plans:[...document.querySelectorAll('.pl')].map(x=>{const[n,dy,pr,no]=[...x.querySelectorAll('input')].map(i=>i.value);return{id:x.dataset.id,name:n,days:+dy,price:pr===''?null:+pr,note:no}})});
+ if(s.trx&&confirm((s.ok?'অনুমোদন করবেন: ':'বাতিল করবেন: ')+s.trx+'? আগে বিকাশ/নগদ অ্যাপে মিলিয়ে নিন।'))call({a:'admin_decide',trx:s.trx,ok:!!s.ok});
  if(s.u&&confirm('নিশ্চিত?'))call({a:'admin_user',uid:s.u,cancel:!!s.cancel,days:t.parentNode.querySelector('input').value})};
 </script>
