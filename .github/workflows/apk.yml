@@ -50,6 +50,7 @@ jobs:
             <queries>
               <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
               <intent><action android:name="android.intent.action.TTS_SERVICE"/></intent>
+              <intent><action android:name="android.speech.RecognitionService"/></intent>
             </queries>
             <application android:label="RS AI" android:icon="@drawable/logo">
               <activity android:name=".MainActivity" android:exported="true" android:theme="@android:style/Theme.Black.NoTitleBar" android:configChanges="orientation|screenSize|keyboardHidden">
@@ -303,6 +304,94 @@ jobs:
                   try (java.io.OutputStream o = getContentResolver().openOutputStream(uri)) { o.write(bytes); }
                   return "✅ গ্যালারিতে সেভ হয়েছে";
                 } catch (Exception e) { return "সেভ হয়নি"; }
+              }
+
+              android.speech.SpeechRecognizer ear;
+              boolean talking;
+
+              @JavascriptInterface public void listenOffline() {
+                runOnUiThread(() -> { if (talking) stopEar(""); else { talking = true; Voz.stop(tts); hear(); } });
+              }
+              @JavascriptInterface public void relisten() {
+                Voz.LINE.execute(() -> runOnUiThread(() -> { if (talking) hear(); }));
+              }
+              void stopEar(String why) {
+                talking = false;
+                if (ear != null) { ear.destroy(); ear = null; }
+                js("window.rsEar&&rsEar('stop'," + JSONObject.quote(why) + ")");
+              }
+              void hear() {
+                if (ear != null) { ear.destroy(); ear = null; }
+                if (android.os.Build.VERSION.SDK_INT >= 31 && android.speech.SpeechRecognizer.isOnDeviceRecognitionAvailable(MainActivity.this))
+                  ear = android.speech.SpeechRecognizer.createOnDeviceSpeechRecognizer(MainActivity.this);
+                else if (android.speech.SpeechRecognizer.isRecognitionAvailable(MainActivity.this))
+                  ear = android.speech.SpeechRecognizer.createSpeechRecognizer(MainActivity.this);
+                else { stopEar("এই ফোনে অফলাইন ভয়েস সার্ভিস নেই।"); return; }
+                ear.setRecognitionListener(new android.speech.RecognitionListener() {
+                  public void onReadyForSpeech(android.os.Bundle b) { js("window.rsEar&&rsEar('listen','')"); }
+                  public void onResults(android.os.Bundle b) {
+                    ArrayList<String> r = b.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION);
+                    if (r == null || r.isEmpty()) stopEar("");
+                    else js("window.rsEar&&rsEar('text'," + JSONObject.quote(r.get(0)) + ")");
+                  }
+                  public void onError(int e) {
+                    stopEar(e == 6 || e == 7 ? "কিছু শুনিনি। আবার মাইক চাপুন।"
+                      : e == 9 ? "মাইকের অনুমতি দিন।"
+                      : "অফলাইনে ভয়েস চলেনি (কোড " + e + ")। ফোনে বাংলা অফলাইন ভয়েস প্যাক নামান।");
+                  }
+                  public void onBeginningOfSpeech() {}
+                  public void onRmsChanged(float v) {}
+                  public void onBufferReceived(byte[] b) {}
+                  public void onEndOfSpeech() {}
+                  public void onPartialResults(android.os.Bundle b) {}
+                  public void onEvent(int t, android.os.Bundle b) {}
+                });
+                Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "bn-BD");
+                i.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true);
+                ear.startListening(i);
+              }
+
+              @JavascriptInterface public String openSetting(String name) {
+                String[][] map = {
+                  {"wifi|wi-fi|ওয়াইফাই|ওয়াই ফাই", "android.settings.WIFI_SETTINGS"},
+                  {"bluetooth|ব্লুটুথ", "android.settings.BLUETOOTH_SETTINGS"},
+                  {"hotspot|হটস্পট|network|নেটওয়ার্ক", "android.settings.WIRELESS_SETTINGS"},
+                  {"data|ডাটা|ডেটা", "android.settings.DATA_USAGE_SETTINGS"},
+                  {"airplane|flight|ফ্লাইট|এরোপ্লেন", "android.settings.AIRPLANE_MODE_SETTINGS"},
+                  {"location|gps|লোকেশন", "android.settings.LOCATION_SOURCE_SETTINGS"},
+                  {"display|brightness|ডিসপ্লে|ব্রাইটনেস|আলো", "android.settings.DISPLAY_SETTINGS"},
+                  {"sound|volume|ringtone|সাউন্ড|ভলিউম|রিংটোন", "android.settings.SOUND_SETTINGS"},
+                  {"battery|ব্যাটারি", "android.settings.BATTERY_SAVER_SETTINGS"},
+                  {"storage|স্টোরেজ|মেমোরি কার্ড", "android.settings.INTERNAL_STORAGE_SETTINGS"},
+                  {"notification|নোটিফিকেশন", "android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"},
+                  {"accessibility|অ্যাক্সেসিবিলিটি", "android.settings.ACCESSIBILITY_SETTINGS"},
+                  {"language|ভাষা|ল্যাঙ্গুয়েজ", "android.settings.LOCALE_SETTINGS"},
+                  {"keyboard|কিবোর্ড", "android.settings.INPUT_METHOD_SETTINGS"},
+                  {"voice|ভয়েস", "android.settings.VOICE_INPUT_SETTINGS"},
+                  {"date|time|তারিখ|সময়", "android.settings.DATE_SETTINGS"},
+                  {"security|lock|সিকিউরিটি|লক", "android.settings.SECURITY_SETTINGS"},
+                  {"privacy|প্রাইভেসি", "android.settings.PRIVACY_SETTINGS"},
+                  {"account|অ্যাকাউন্ট", "android.settings.SYNC_SETTINGS"},
+                  {"developer|ডেভেলপার", "android.settings.APPLICATION_DEVELOPMENT_SETTINGS"},
+                  {"update|আপডেট|about|ফোন সম্পর্কে", "android.settings.DEVICE_INFO_SETTINGS"},
+                  {"nfc", "android.settings.NFC_SETTINGS"},
+                  {"vpn|ভিপিএন", "android.settings.VPN_SETTINGS"},
+                  {"app|অ্যাপ", "android.settings.APPLICATION_SETTINGS"}
+                };
+                String n = name.toLowerCase(), action = "android.settings.SETTINGS";
+                for (String[] m : map) {
+                  boolean hit = false;
+                  for (String k : m[0].split("[|]")) if (n.contains(k)) hit = true;
+                  if (hit) { action = m[1]; break; }
+                }
+                try { startActivity(new Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
+                catch (Exception e) {
+                  try { startActivity(new Intent("android.settings.SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
+                  catch (Exception x) { return "সেটিংস খুলতে পারিনি।"; }
+                }
+                return "সেটিংস খুলছি।";
               }
 
               @JavascriptInterface public String openApp(String name) {
