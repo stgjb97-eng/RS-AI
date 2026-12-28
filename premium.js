@@ -40,7 +40,7 @@ const price=p=>p.id==='trial'?'ফ্রি':p.price>0?'৳ '+esc(p.price):'দ�
 async function call(body){
  msg='অপেক্ষা করুন…';draw();
  try{const r=await(await fetch(API,{method:'POST',body:JSON.stringify({uid,name:uname(),phone:get('vipphone',''),...body})})).json();
-  if(r.error)msg=r.error;else{data=r;msg=body.a==='buy'?'জমা হয়েছে':'';apply(r.user.until);badge();if(body.a==='buy'){view='home';trx=sender=''}}}
+  if(r.error)msg=r.error;else{data=r;msg=body.a==='buy'?'জমা হয়েছে':'';apply(r.user.until,r.user.plan);badge();if(body.a==='buy'){view='home';trx=sender=''}}}
  catch(e){msg='সংযোগ হয়নি। আবার চেষ্টা করুন।'}draw()}
 function badge(){if(+get('vipuntil',0)>Date.now()){const b=[...document.querySelectorAll('header button')].find(x=>/প্রিমিয়াম|VIP/.test(x.textContent));const s=b?.querySelector('span');if(s)s.textContent='VIP'}}
 const head=()=>`<div class="ring"><img src="rs-vip.jpg" alt="RS AI"></div>`;
@@ -84,8 +84,8 @@ const need=document.createElement('div');need.id='need';document.body.append(nee
 function popup(text){need.innerHTML=`<div role="dialog" aria-modal="true"><p>${text||'আপনার এখন প্রিমিয়াম প্ল্যান নেই। প্রিমিয়াম প্ল্যান ছাড়া এই ফিচারগুলো ব্যবহার করতে পারবেন না। VIP নিন এবং সব সুবিধা উপভোগ করুন।'}</p><button data-go-vip>Upgrade to VIP</button><button>পরে করব</button></div>`;need.classList.add('on')}
 need.onclick=e=>{const b=e.target.closest('button');if(!b&&e.target!==need)return;need.classList.remove('on');if(b&&'goVip'in b.dataset)window.rsVip()};
 function lock(){const A=window.Android;A?.stopShare?.();A?.setRead?.(false);A?.setReply?.(false)}
-function apply(u){until=+u||0;checked=Date.now();set('vipuntil',until);set('vipcheck',checked);const box_=document.getElementById('q');if(box_)box_.readOnly=!(until>Date.now());const s=document.querySelector('#pro span');if(s)s.textContent=active()?'VIP':'প্রিমিয়াম';if(!active())lock()}
-async function refresh(){try{const r=await(await fetch(API,{method:'POST',body:JSON.stringify({uid,name:uname(),phone:get('vipphone',''),a:'me'})})).json();if(!r.user)return false;apply(r.user.until);return true}catch(e){return false}}
+function apply(u,plan){set('vipplan',plan||'');until=+u||0;checked=Date.now();set('vipuntil',until);set('vipcheck',checked);const box_=document.getElementById('q');if(box_)box_.readOnly=!(until>Date.now());const s=document.querySelector('#pro span');if(s)s.textContent=active()?'VIP':'প্রিমিয়াম';if(!active())lock()}
+async function refresh(){try{const r=await(await fetch(API,{method:'POST',body:JSON.stringify({uid,name:uname(),phone:get('vipphone',''),a:'me'})})).json();if(!r.user)return false;apply(r.user.until,r.user.plan);return true}catch(e){return false}}
 const LOCKED='#scan,#att,#scr,#img,#plus button,#g button,[data-go=tasks],[data-go=tools],#share,#mem,#mem2';
 const isLocked=t=>t.closest(LOCKED)||/ফোন কন্ট্রোল/.test(t.closest('button')?.textContent||'')||(t.matches('input[type=checkbox]')&&/মেসেজ পড়ে|অটো রিপ্লাই/.test(t.closest('label')?.textContent||''));
 function guard(e,el,retry){
@@ -98,6 +98,18 @@ window.rsVipActive=active;window.rsNeed=()=>popup();
 const deny=()=>{popup();return 'এই সুবিধার জন্য VIP প্ল্যান লাগবে।'};
 const cmd=window.command;window.command=t=>active()?cmd(t):command_ok(t)?deny():null;
 for(const f of ['banana_','logo_','draw_']){const old=window[f];window[f]=(...x)=>active()?old(...x):Promise.resolve(deny())}
+/* প্ল্যানের তথ্য, যাতে RS জিজ্ঞেস করলে ঠিক বলতে পারে */
+window.vipInfo=()=>{
+ const u=until??+get('vipuntil',0),left=u-Date.now();
+ if(until===null&&!u)return 'আপনার প্ল্যান এখনো যাচাই করা যায়নি।';
+ if(!(left>0))return 'এই মুহূর্তে আপনার কোনো প্রিমিয়াম প্ল্যান নেই।';
+ const name=get('vipplan','')||'প্রিমিয়াম';
+ if(left>3e12)return 'আপনার '+name+' প্ল্যান চালু আছে, মেয়াদ আজীবন।';
+ const rest=left>864e5?Math.ceil(left/864e5).toLocaleString('bn-BD')+' দিন':Math.ceil(left/36e5).toLocaleString('bn-BD')+' ঘণ্টা';
+ return 'আপনার '+name+' প্ল্যান চালু আছে। আর '+rest+' বাকি, শেষ হবে '+new Date(u).toLocaleDateString('bn-BD',{timeZone:'Asia/Dhaka',dateStyle:'long'})+' তারিখে।'};
+const persona_=window.persona;
+window.persona=()=>(persona_?.()||'')+' ব্যবহারকারী প্রিমিয়াম, VIP, সাবস্ক্রিপশন বা প্ল্যানের কথা জিজ্ঞেস করলে (এমনকি "তোমার প্ল্যান" বললেও) সে এই RS AI অ্যাপে তার নিজের প্ল্যান বোঝায়। নিজের সাবস্ক্রিপশন নেই বা তুমি ফ্রি, এমন কথা বলবে না। শুধু এই তথ্য থেকে উত্তর দাও: '+window.vipInfo();
+
 /* চ্যাট বক্স শুধু প্রিমিয়ামে */
 const NOCHAT='শুনুন, এই মুহূর্তে আপনার প্রিমিয়াম প্ল্যান নেই। চ্যাট বক্স ব্যবহার করতে হলে প্রিমিয়াম প্ল্যান লাগবে। প্রিমিয়াম নিলে আমার সাথে লিখে লিখেও কথা বলতে পারবেন।';
 const chatOk=()=>active()||(+get('vipuntil',0)>Date.now()&&Date.now()-+get('vipcheck',0)<864e5);

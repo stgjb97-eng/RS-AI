@@ -18,6 +18,7 @@ function math(t){const e=t.replace(/[০-৯]/g,d=>'০১২৩৪৫৬৭৮�
 /* টর্চ, অ্যালার্ম, ব্যাটারি, নোট */
 let battery=null;navigator.getBattery?.().then(b=>battery=b);
 function tool(t){
+ if(/প্রিমিয়াম|ভিআইপি|vip|সাবস্ক্রিপশন|subscription|প্ল্যান কয়|কয় দিনের প্ল্যান/i.test(t)&&window.vipInfo)return window.vipInfo();
  if(/টর্চ|torch|ফ্ল্যাশ ?লাইট|flashlight/i.test(t)){const on=!/বন্ধ|নেভা|নিভা|off/i.test(t);return A?.torch?.(on)?'টর্চ '+(on?'জ্বালিয়ে':'বন্ধ করে')+' দিলাম।':'টর্চ চালাতে পারলাম না।'}
  if(/ব্যাটারি|চার্জ কত|battery/i.test(t))return battery?'ব্যাটারিতে '+bn(Math.round(battery.level*100))+'% চার্জ আছে'+(battery.charging?', চার্জ হচ্ছে।':'।'):'ব্যাটারির খবর পাচ্ছি না।';
  if(/অ্যালার্ম|এলার্ম|alarm/i.test(t)){
