@@ -84,7 +84,7 @@ const need=document.createElement('div');need.id='need';document.body.append(nee
 function popup(text){need.innerHTML=`<div role="dialog" aria-modal="true"><p>${text||'আপনার এখন প্রিমিয়াম প্ল্যান নেই। প্রিমিয়াম প্ল্যান ছাড়া এই ফিচারগুলো ব্যবহার করতে পারবেন না। VIP নিন এবং সব সুবিধা উপভোগ করুন।'}</p><button data-go-vip>Upgrade to VIP</button><button>পরে করব</button></div>`;need.classList.add('on')}
 need.onclick=e=>{const b=e.target.closest('button');if(!b&&e.target!==need)return;need.classList.remove('on');if(b&&'goVip'in b.dataset)window.rsVip()};
 function lock(){const A=window.Android;A?.stopShare?.();A?.setRead?.(false);A?.setReply?.(false)}
-function apply(u){until=+u||0;checked=Date.now();set('vipuntil',until);const s=document.querySelector('#pro span');if(s)s.textContent=active()?'VIP':'প্রিমিয়াম';if(!active())lock()}
+function apply(u){until=+u||0;checked=Date.now();set('vipuntil',until);set('vipcheck',checked);const s=document.querySelector('#pro span');if(s)s.textContent=active()?'VIP':'প্রিমিয়াম';if(!active())lock()}
 async function refresh(){try{const r=await(await fetch(API,{method:'POST',body:JSON.stringify({uid,name:uname(),phone:get('vipphone',''),a:'me'})})).json();if(!r.user)return false;apply(r.user.until);return true}catch(e){return false}}
 const LOCKED='#scan,#att,#scr,#img,#plus button,#g button,[data-go=tasks],[data-go=tools],#share,#mem,#mem2';
 const isLocked=t=>t.closest(LOCKED)||/ফোন কন্ট্রোল/.test(t.closest('button')?.textContent||'')||(t.matches('input[type=checkbox]')&&/মেসেজ পড়ে|অটো রিপ্লাই/.test(t.closest('label')?.textContent||''));
