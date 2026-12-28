@@ -230,6 +230,7 @@ jobs:
                 });
               }
               @JavascriptInterface public void setTalk(boolean on) { flag("talk", on); }
+              @JavascriptInterface public void warm(String t) { Voz.warm(MainActivity.this, t); }
               @JavascriptInterface public void notice(String t) { Voz.stop(tts); Voz.say(MainActivity.this, tts, t, "off"); }
               @JavascriptInterface public boolean torch(boolean on) {
                 try {
@@ -482,10 +483,13 @@ jobs:
                 if (r != round) return;
                 String t = clean(c.getSharedPreferences("rs_set", 0).getBoolean("jaan", true) ? text : text.replace("জান, ", ""));
                 if (t.isEmpty()) return;
-                byte[] sound = gemini(c.getSharedPreferences("rs_voice", 0).getString("key", ""), t);
+                String key = c.getSharedPreferences("rs_voice", 0).getString("key", "");
+                byte[] sound = "off".equals(id) ? saved(c, t) : null;
+                if (sound == null) { sound = gemini(key, t); if ("off".equals(id) && sound != null) keep(c, t, sound); }
                 if (r != round) return;
                 if (sound != null && play(sound, r)) { if (ok != null) ok.run(); return; }
                 if (!"off".equals(id) && !"UnknownHostException".equals(why)) new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> android.widget.Toast.makeText(c, "ফিলিংস কণ্ঠ চলেনি: " + why, android.widget.Toast.LENGTH_LONG).show());
+                if (!"off".equals(id) && !"UnknownHostException".equals(why) && !key.isEmpty()) return;
                 String want = c.getSharedPreferences("rs_voice", 0).getString("name", "");
                 for (Voice v : voices(tts)) if (v.getName().equals(want)) { tts.setVoice(v); break; }
                 tts.setPitch(1.25f);
@@ -493,6 +497,25 @@ jobs:
                 if (ok != null) ok.run();
                 try { do Thread.sleep(300); while (r == round && tts.isSpeaking()); } catch (InterruptedException e) {}
               });
+            }
+
+            static File file(Context c, String t) { return new File(c.getFilesDir(), "say_" + Integer.toHexString(t.hashCode())); }
+            static byte[] saved(Context c, String t) {
+              File f = file(c, t);
+              if (f.length() == 0) return null;
+              try (DataInputStream in = new DataInputStream(new FileInputStream(f))) { byte[] b = new byte[(int) f.length()]; in.readFully(b); return b; }
+              catch (Exception e) { return null; }
+            }
+            static void keep(Context c, String t, byte[] sound) {
+              try (FileOutputStream o = new FileOutputStream(file(c, t))) { o.write(sound); } catch (Exception e) { file(c, t).delete(); }
+            }
+            static void warm(Context c, String text) {
+              new Thread(() -> {
+                String t = clean(text);
+                if (t.isEmpty() || file(c, t).length() > 0) return;
+                byte[] sound = gemini(c.getSharedPreferences("rs_voice", 0).getString("key", ""), t);
+                if (sound != null) keep(c, t, sound);
+              }).start();
             }
 
             static byte[] gemini(String key, String text) {
