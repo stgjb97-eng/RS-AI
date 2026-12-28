@@ -824,11 +824,51 @@ section.slide-l{animation:sl .2s ease-out}section.slide-r{animation:sr .2s ease-
 </style>
 <script>
 (()=>{
-let x=0,y=0,ok=false;
-addEventListener('touchstart',e=>{const t=e.touches[0];x=t.clientX;y=t.clientY;ok=e.touches.length===1&&!!e.target.closest('section')&&!e.target.closest('input,textarea,select,pre,label')},{passive:true});
-addEventListener('touchend',e=>{if(!ok||!window.rsPages)return;const t=e.changedTouches[0],dx=t.clientX-x,dy=t.clientY-y;if(Math.abs(dx)<70||Math.abs(dx)<Math.abs(dy)*1.6)return;
- const order=['home','chat','set'],now=$('set')?.classList.contains('on')?2:document.body.classList.contains('home')?0:1,next=now+(dx<0?1:-1);if(next<0||next>2)return;
- rsPages[order[next]]();const s=document.querySelector('section.on');s?.classList.remove('slide-l','slide-r');void s?.offsetWidth;s?.classList.add(dx<0?'slide-l':'slide-r')},{passive:true});
+// finger-following page slide: home <-> chat <-> settings
+const order=['home','chat','set'];
+const now=()=>$('set')?.classList.contains('on')?2:document.body.classList.contains('home')?0:1;
+const page=()=>document.querySelector('section.on');
+let x=0,y=0,t0=0,el=null,mode='',dx=0,busy=false,moved=0;
+const put=(v,ms)=>{el.style.transition=ms?'transform '+ms+'ms ease-out':'none';el.style.transform=v?'translateX('+v+'px)':''};
+document.addEventListener('touchstart',e=>{el=null;mode='';dx=0;const s=e.target.closest('section.on');
+ if(busy||!s||e.touches.length!==1||e.target.closest('input,textarea,select,pre,label'))return;
+ el=s;x=e.touches[0].clientX;y=e.touches[0].clientY;t0=Date.now()},{passive:true,capture:true});
+document.addEventListener('touchmove',e=>{if(!el)return;const mx=e.touches[0].clientX-x,my=e.touches[0].clientY-y;
+ if(!mode){if(Math.abs(mx)<10&&Math.abs(my)<10)return;mode=Math.abs(mx)>Math.abs(my)*1.2?'x':'y'}
+ if(mode!=='x')return;e.preventDefault();const i=now();dx=(i===0&&mx>0)||(i===2&&mx<0)?mx*.25:mx;put(dx)},{passive:false,capture:true});
+function end(cancel){if(!el||mode!=='x'){el=null;return}moved=Date.now();
+ const i=now(),next=i+(dx<0?1:-1),w=innerWidth,fast=Math.abs(dx)>40&&Date.now()-t0<300;
+ if(cancel||next<0||next>2||!window.rsPages||(Math.abs(dx)<w*.25&&!fast)){put(0,180);el=null;return}
+ busy=true;const dir=dx<0?-1:1;put(dir*w,150);
+ setTimeout(()=>{put(0);rsPages[order[next]]();el=page();put(-dir*w);void el.offsetWidth;put(0,200);el=null;setTimeout(()=>busy=false,210)},150)}
+document.addEventListener('touchend',()=>end(false),{capture:true});
+document.addEventListener('touchcancel',()=>end(true),{capture:true});
+document.addEventListener('click',e=>{if(Date.now()-moved<350){e.stopPropagation();e.preventDefault()}},true);
 })();
 </script>
+<style>
+html,body{overflow-x:hidden}
+section,section *:not(pre):not(pre *):not(input){touch-action:pan-y}
+body nav #mic{display:none!important}
+#bar input{flex:1 1 0;min-width:0;min-height:48px;font-size:17px;outline:none!important;box-shadow:none!important;-webkit-appearance:none}
+body.typing #mini{display:none!important}
+#pro{order:1;margin-left:auto;flex:none;height:36px;padding:0 12px;border:0;border-radius:18px;background:linear-gradient(#ffd95a,#f0a500);color:#201500;font-weight:700;font-size:13px;display:flex;align-items:center;gap:5px;white-space:nowrap}
+#pro svg{width:16px;height:16px;fill:currentColor}
+body.home header #tg{margin-left:0;width:40px;height:40px}
+body.home header{gap:8px}
+body:not(.home) #pro{display:none}
+</style>
+<script>
+(()=>{
+const p=document.createElement('button');p.id='pro';
+p.innerHTML='<svg viewBox="0 0 24 24"><path d="M3 7l5 4 4-7 4 7 5-4-2 12H5z"/></svg><span>প্রিমিয়াম</span>';
+p.onclick=()=>alert('প্রিমিয়াম ভার্সন শীঘ্রই আসছে।');
+$('tg').before(p);
+const q=$('q'),typing=on=>document.body.classList.toggle('typing',on);
+q.addEventListener('focus',()=>typing(true));q.addEventListener('blur',()=>typing(false));
+let full=visualViewport?.height||0,open=false;
+visualViewport?.addEventListener('resize',()=>{const v=visualViewport.height;full=Math.max(full,v);if(v<full-150)open=true;else if(open){open=false;q.blur()}});
+})();
+</script>
+<style>body.home header>div{white-space:nowrap;font-size:13px;min-width:0}</style>
 </body></html>
