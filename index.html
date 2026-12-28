@@ -875,7 +875,7 @@ body:not(.home) #pro{display:none}
 (()=>{
 const p=document.createElement('button');p.id='pro';
 p.innerHTML='<svg viewBox="0 0 24 24"><path d="M3 7l5 4 4-7 4 7 5-4-2 12H5z"/></svg><span>প্রিমিয়াম</span>';
-p.onclick=()=>alert('প্রিমিয়াম ভার্সন শীঘ্রই আসছে।');
+p.onclick=()=>window.rsVip?.();
 $('tg').before(p);
 const q=$('q'),typing=on=>document.body.classList.toggle('typing',on);
 q.addEventListener('focus',()=>typing(true));q.addEventListener('blur',()=>typing(false));
@@ -953,4 +953,5 @@ body.home #chat #globe{margin:0 auto}
 /* অ্যাপ খুললে একবার পুরো সালাম */
 setTimeout(()=>{try{if(sessionStorage.getItem('salam'))return;sessionStorage.setItem('salam','1')}catch(e){}speak('আসসালামু আলাইকুম')},1500);
 </script>
+<script src="premium.js"></script>
 </body></html>
