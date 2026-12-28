@@ -84,7 +84,7 @@ const need=document.createElement('div');need.id='need';document.body.append(nee
 function popup(text){need.innerHTML=`<div role="dialog" aria-modal="true"><p>${text||'আপনার এখন প্রিমিয়াম প্ল্যান নেই। প্রিমিয়াম প্ল্যান ছাড়া এই ফিচারগুলো ব্যবহার করতে পারবেন না। VIP নিন এবং সব সুবিধা উপভোগ করুন।'}</p><button data-go-vip>Upgrade to VIP</button><button>পরে করব</button></div>`;need.classList.add('on')}
 need.onclick=e=>{const b=e.target.closest('button');if(!b&&e.target!==need)return;need.classList.remove('on');if(b&&'goVip'in b.dataset)window.rsVip()};
 function lock(){const A=window.Android;A?.stopShare?.();A?.setRead?.(false);A?.setReply?.(false)}
-function apply(u){until=+u||0;checked=Date.now();set('vipuntil',until);set('vipcheck',checked);const s=document.querySelector('#pro span');if(s)s.textContent=active()?'VIP':'প্রিমিয়াম';if(!active())lock()}
+function apply(u){until=+u||0;checked=Date.now();set('vipuntil',until);set('vipcheck',checked);const box_=document.getElementById('q');if(box_)box_.readOnly=!(until>Date.now());const s=document.querySelector('#pro span');if(s)s.textContent=active()?'VIP':'প্রিমিয়াম';if(!active())lock()}
 async function refresh(){try{const r=await(await fetch(API,{method:'POST',body:JSON.stringify({uid,name:uname(),phone:get('vipphone',''),a:'me'})})).json();if(!r.user)return false;apply(r.user.until);return true}catch(e){return false}}
 const LOCKED='#scan,#att,#scr,#img,#plus button,#g button,[data-go=tasks],[data-go=tools],#share,#mem,#mem2';
 const isLocked=t=>t.closest(LOCKED)||/ফোন কন্ট্রোল/.test(t.closest('button')?.textContent||'')||(t.matches('input[type=checkbox]')&&/মেসেজ পড়ে|অটো রিপ্লাই/.test(t.closest('label')?.textContent||''));
@@ -98,7 +98,21 @@ window.rsVipActive=active;window.rsNeed=()=>popup();
 const deny=()=>{popup();return 'এই সুবিধার জন্য VIP প্ল্যান লাগবে।'};
 const cmd=window.command;window.command=t=>active()?cmd(t):command_ok(t)?deny():null;
 for(const f of ['banana_','logo_','draw_']){const old=window[f];window[f]=(...x)=>active()?old(...x):Promise.resolve(deny())}
-refresh();setInterval(()=>{if(until&&!active())apply(until);refresh()},60000);
+/* চ্যাট বক্স শুধু প্রিমিয়ামে */
+const NOCHAT='শুনুন, এই মুহূর্তে আপনার প্রিমিয়াম প্ল্যান নেই। চ্যাট বক্স ব্যবহার করতে হলে প্রিমিয়াম প্ল্যান লাগবে। প্রিমিয়াম নিলে আমার সাথে লিখে লিখেও কথা বলতে পারবেন।';
+const chatOk=()=>active()||(+get('vipuntil',0)>Date.now()&&Date.now()-+get('vipcheck',0)<864e5);
+const chatLock=()=>{const q=document.getElementById('q');if(q)q.readOnly=!chatOk()};
+let telling=0;
+function noChat(){
+ if(Date.now()-telling<4000)return;telling=Date.now();popup(NOCHAT);
+ window.rsStop?.();const A=window.Android;
+ if(A?.notice)A.notice(NOCHAT);else if(A?.speak)A.speak(NOCHAT);else if(window.speechSynthesis){const u=new SpeechSynthesisUtterance(NOCHAT);u.lang='bn-BD';speechSynthesis.speak(u)}}
+document.addEventListener('click',e=>{if(!e.target.closest('#q,#send')||chatOk())return;
+ e.preventDefault();e.stopImmediatePropagation();const q=document.getElementById('q');q.blur();
+ refresh().then(()=>{chatLock();if(chatOk())q.focus();else noChat()})},true);
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='q'&&!chatOk()){e.preventDefault();e.stopImmediatePropagation();noChat()}},true);
+chatLock();setTimeout(()=>window.Android?.warm?.(NOCHAT),3000);
+refresh();setInterval(()=>{chatLock();if(until&&!active())apply(until);refresh()},60000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
 setTimeout(badge,500);
 })();
