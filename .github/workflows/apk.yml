@@ -103,12 +103,16 @@ jobs:
                   try { startActivity(new Intent(Intent.ACTION_VIEW, r.getUrl())); } catch (Exception e) {}
                   return true;
                 }
+                @Override public void onReceivedError(WebView v, WebResourceRequest r, android.webkit.WebResourceError err) {
+                  if (!r.isForMainFrame()) return;
+                  v.loadDataWithBaseURL(null, "<meta name=viewport content='width=device-width,initial-scale=1'><body style='margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#080b12;color:#eef;font-family:sans-serif;text-align:center'><div style='margin:24px;padding:28px 20px;border:1px solid #2d3441;border-radius:18px;background:#121620'><h2 style='margin:0 0 14px'>ইন্টারনেট সংযোগ নেই</h2><p style='line-height:1.7;color:#b9c0cf'>ফ্রি ইউজাররা ইন্টারনেট ছাড়া অ্যাপ চালাতে পারেন না। প্রিমিয়াম নিলে ইন্টারনেট ছাড়াও RS ব্যবহার করতে পারবেন, আর অনেক সাধারণ কথার উত্তর অফলাইনেই পাবেন।</p><p style='color:#e3b341;font-size:13px'>প্রিমিয়াম শীঘ্রই আসছে</p><a href='"+SITE+"' style='display:block;padding:14px;border-radius:12px;background:#2563eb;color:#fff;text-decoration:none'>আবার চেষ্টা করুন</a></div>", "text/html", "utf-8", null);
+                  v.postDelayed(() -> { Voz.stop(tts); Voz.say(MainActivity.this, tts, "ইন্টারনেট সংযোগ নেই। ফ্রি ইউজাররা ইন্টারনেট ছাড়া অ্যাপ চালাতে পারেন না। প্রিমিয়াম নিলে ইন্টারনেট ছাড়াও RS ব্যবহার করতে পারবেন, আর অনেক সাধারণ কথার উত্তর অফলাইনেই পাবেন।", "off"); }, 1500);
+                }
                 @Override public void onPageFinished(WebView v, String url) {
                   v.evaluateJavascript("(()=>{const old=command;"
                     + "command=t=>{if(/open|ওপেন|খোলো|খুলো|চালু/i.test(t))return Android.openApp(t.replace(/open|the|ওপেন|খোলো|খুলো|চালু|করো|দাও|দ্য/gi,'').trim());return old(t)};"
                     + "command_ok=t=>/open|ওপেন|খোলো|খুলো|চালু/i.test(t);"
-                    + "speak=t=>Android.speak(t);"
-                                        + "document.addEventListener('click',e=>{const a=e.target.closest('a[download]');if(a&&a.href.startsWith('data:')){e.preventDefault();a.textContent=Android.saveImage(a.href)}},true);})()", null);
+                                                            + "document.addEventListener('click',e=>{const a=e.target.closest('a[download]');if(a&&a.href.startsWith('data:')){e.preventDefault();a.textContent=Android.saveImage(a.href)}},true);})()", null);
                 }
               });
               web.setWebChromeClient(new WebChromeClient() {
@@ -137,14 +141,14 @@ jobs:
                 return;
               }
               String log = p.getString("new", "");
-              if (log.isEmpty()) return;
+              if (log.isEmpty() || !getSharedPreferences("rs_set", 0).getBoolean("read", false)) return;
               web.postDelayed(() -> Voz.say(this, tts, "জান, তুমি না থাকার সময় এই মেসেজগুলো এসেছে। " + log, "inbox", () -> p.edit().remove("new").apply()), 2000);
             }
 
             class Bridge {
               @JavascriptInterface public void openA11y() { startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
               @JavascriptInterface public String ctl(String cmd, int id, String text, boolean ok) {
-                if (RsControl.self == null) return "Phone control is off. Tell the user to enable it from the menu.";
+                if (RsControl.self == null) { openA11y(); return "Phone control is off. Accessibility settings were opened. Tell the user to turn on RS AI there."; }
                 try { return RsControl.self.run(cmd, id, text, ok); } catch (Exception e) { return "failed"; }
               }
               @JavascriptInterface public String callContact(String name) {
@@ -180,7 +184,61 @@ jobs:
                 runOnUiThread(() -> startActivityForResult(((android.media.projection.MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE)).createScreenCaptureIntent(), 4));
               }
 
-              @JavascriptInterface public void speak(String t) { Voz.say(MainActivity.this, tts, t, "rs"); }
+              @JavascriptInterface public void speak(String t) { if (getSharedPreferences("rs_set", 0).getBoolean("talk", true)) Voz.say(MainActivity.this, tts, t, "rs"); }
+              @JavascriptInterface public void openLink(String u) {
+                if (!u.startsWith("https://") && !u.startsWith("http://")) return;
+                try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception e) {}
+              }
+              @JavascriptInterface public String saveFile(String name, String text) {
+                if (android.os.Build.VERSION.SDK_INT < 29) return "কপি করে নিন";
+                try {
+                  ContentValues v = new ContentValues();
+                  v.put("_display_name", name.replaceAll("[^A-Za-z0-9._-]", "_"));
+                  v.put("mime_type", name.endsWith(".html") ? "text/html" : "text/plain");
+                  v.put("relative_path", "Download/RS AI");
+                  Uri uri = getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                  try (java.io.OutputStream o = getContentResolver().openOutputStream(uri)) { o.write(text.getBytes("UTF-8")); }
+                  return "✓ Download/RS AI";
+                } catch (Exception e) { return "সেভ হয়নি"; }
+              }
+              @JavascriptInterface public void preview(String html) {
+                runOnUiThread(() -> {
+                  // a separate WebView with no bridge: previewed code cannot reach the phone features
+                  WebView w = new WebView(MainActivity.this);
+                  w.getSettings().setJavaScriptEnabled(true);
+                  w.getSettings().setDomStorageEnabled(true);
+                  w.getSettings().setAllowFileAccess(false);
+                  w.getSettings().setAllowContentAccess(false);
+                  w.setWebViewClient(new WebViewClient());
+                  android.app.Dialog d = new android.app.Dialog(MainActivity.this, android.R.style.Theme_Black_NoTitleBar);
+                  d.setContentView(w);
+                  d.setOnDismissListener(x -> w.destroy());
+                  w.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null);
+                  d.show();
+                });
+              }
+              @JavascriptInterface public void setTalk(boolean on) { flag("talk", on); }
+              @JavascriptInterface public String getMessages() { return getSharedPreferences("rs_inbox", 0).getString("new", ""); }
+              @JavascriptInterface public boolean getRead() { return getSharedPreferences("rs_set", 0).getBoolean("read", false); }
+              @JavascriptInterface public void setRead(boolean on) { flag("read", on); if (!on) Voz.stop(tts); }
+              @JavascriptInterface public boolean getReply() { return getSharedPreferences("rs_set", 0).getBoolean("reply", false); }
+              @JavascriptInterface public void setReply(boolean on) { flag("reply", on); }
+              void flag(String k, boolean on) { getSharedPreferences("rs_set", 0).edit().putBoolean(k, on).apply(); }
+              @JavascriptInterface public void testVoice() { Voz.stop(tts); Voz.say(MainActivity.this, tts, "জান, আমি আর এস এ আই। তোমার মেসেজ এলে আমি এভাবে পড়ে শোনাব।", "test"); }
+              @JavascriptInterface public String account() {
+                com.google.android.gms.auth.api.signin.GoogleSignInAccount a = com.google.android.gms.auth.api.signin.GoogleSignIn.getLastSignedInAccount(MainActivity.this);
+                return a == null || a.getEmail() == null ? "" : a.getEmail();
+              }
+              @JavascriptInterface public String accountName() {
+                com.google.android.gms.auth.api.signin.GoogleSignInAccount a = com.google.android.gms.auth.api.signin.GoogleSignIn.getLastSignedInAccount(MainActivity.this);
+                return a == null || a.getDisplayName() == null ? "" : a.getDisplayName();
+              }
+              @JavascriptInterface public void signIn() { runOnUiThread(() -> google()); }
+              @JavascriptInterface public void signOut() { runOnUiThread(() -> client().signOut()); }
+              @JavascriptInterface public void driveToken(boolean ask) { token(ask); }
+              @JavascriptInterface public void dropToken(String t) {
+                new Thread(() -> { try { com.google.android.gms.auth.GoogleAuthUtil.clearToken(MainActivity.this, t); } catch (Exception e) {} }).start();
+              }
               @JavascriptInterface public void setKey(String k) { Voz.setKey(MainActivity.this, k); }
               @JavascriptInterface public String nextVoice() { return Voz.next(MainActivity.this, tts); }
 
@@ -235,7 +293,7 @@ jobs:
             void launch(Intent s) {
               try { if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(s); else startService(s); } catch (Exception e) {}
             }
-            @Override public void onBackPressed() { moveTaskToBack(true); }
+            @Override public void onBackPressed() { web.evaluateJavascript("window.rsBack?rsBack():false", r -> { if (!"true".equals(r)) moveTaskToBack(true); }); }
 
             android.app.Dialog gate;
             int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
@@ -251,6 +309,23 @@ jobs:
               l.topMargin = dp(top); parent.addView(v, l);
               return v;
             }
+            com.google.android.gms.auth.api.signin.GoogleSignInClient client() {
+              return com.google.android.gms.auth.api.signin.GoogleSignIn.getClient(this, new com.google.android.gms.auth.api.signin.GoogleSignInOptions.Builder(com.google.android.gms.auth.api.signin.GoogleSignInOptions.DEFAULT_SIGN_IN).requestEmail().build());
+            }
+            void google() { startActivityForResult(client().getSignInIntent(), 6); }
+            void token(boolean ask) {
+              new Thread(() -> {
+                try {
+                  com.google.android.gms.auth.api.signin.GoogleSignInAccount a = com.google.android.gms.auth.api.signin.GoogleSignIn.getLastSignedInAccount(this);
+                  if (a == null || a.getAccount() == null) { js("rsToken('','আগে সাইন ইন করুন')"); return; }
+                  String t = com.google.android.gms.auth.GoogleAuthUtil.getToken(this, a.getAccount(), "oauth2:https://www.googleapis.com/auth/drive.appdata");
+                  js("rsToken(" + JSONObject.quote(t) + ")");
+                } catch (com.google.android.gms.auth.UserRecoverableAuthException e) {
+                  if (ask) runOnUiThread(() -> startActivityForResult(e.getIntent(), 7));
+                  else js("rsToken('','সেটিংস থেকে আবার অনুমতি দিন')");
+                } catch (Exception e) { js("rsToken(''," + JSONObject.quote(String.valueOf(e.getMessage())) + ")"); }
+              }).start();
+            }
             void login() {
               if (com.google.android.gms.auth.api.signin.GoogleSignIn.getLastSignedInAccount(this) != null) return;
               android.widget.LinearLayout page = new android.widget.LinearLayout(this);
@@ -264,7 +339,7 @@ jobs:
               label(page, "আপনার ব্যক্তিগত অ্যাসিস্ট্যান্ট", 15, 0xFF94A3B8, 6);
               android.widget.TextView go = label(page, "Google দিয়ে সাইন ইন করুন", 16, 0xFF0B0F17, 48);
               go.setBackground(box(0xFFF1F5F9, 0xFFF1F5F9)); go.setPadding(0, dp(15), 0, dp(15));
-              go.setOnClickListener(v -> startActivityForResult(com.google.android.gms.auth.api.signin.GoogleSignIn.getClient(this, new com.google.android.gms.auth.api.signin.GoogleSignInOptions.Builder(com.google.android.gms.auth.api.signin.GoogleSignInOptions.DEFAULT_SIGN_IN).requestEmail().build()).getSignInIntent(), 6));
+              go.setOnClickListener(v -> google());
               android.widget.TextView skip = label(page, "এখন না", 15, 0xFF94A3B8, 12);
               skip.setBackground(box(0xFF0B0F17, 0xFF273244)); skip.setPadding(0, dp(14), 0, dp(14));
               skip.setOnClickListener(v -> gate.dismiss());
@@ -279,11 +354,13 @@ jobs:
                   String email = com.google.android.gms.auth.api.signin.GoogleSignIn.getSignedInAccountFromIntent(data).getResult(com.google.android.gms.common.api.ApiException.class).getEmail();
                   android.widget.Toast.makeText(this, "লগইন হয়েছে: " + email, 1).show();
                   if (gate != null) gate.dismiss();
+                  js("window.rsAccount&&rsAccount()");
                 } catch (com.google.android.gms.common.api.ApiException e) {
                   android.widget.Toast.makeText(this, "লগইন হয়নি, কোড " + e.getStatusCode(), 1).show();
                 }
                 return;
               }
+              if (req == 7) { if (res == RESULT_OK) token(false); else js("rsToken('','অনুমতি দেওয়া হয়নি')"); return; }
               if (req == 4 && res == RESULT_OK && data != null)
                 launch(new Intent(this, KeepService.class).setAction("share").putExtra("code", res).putExtra("data", data));
               if (req == 2 && files != null) {
@@ -350,10 +427,11 @@ jobs:
               return out;
             }
 
-            static final String[] MODELS = {"gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts"};
+            static final String[] MODELS = {"gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts", "gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts"};
             static final String STYLE = "warm, affectionate and sweet young woman, soft and lively, the mood follows the words";
             static final ExecutorService LINE = Executors.newSingleThreadExecutor();
             static volatile int round = 0;
+            static volatile String why = "";
 
             static void setKey(Context c, String key) { c.getSharedPreferences("rs_voice", 0).edit().putString("key", key == null ? "" : key).apply(); }
 
@@ -370,8 +448,10 @@ jobs:
                 byte[] sound = gemini(c.getSharedPreferences("rs_voice", 0).getString("key", ""), t);
                 if (r != round) return;
                 if (sound != null && play(sound, r)) { if (ok != null) ok.run(); return; }
+                if (!"off".equals(id)) new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> android.widget.Toast.makeText(c, "ফিলিংস কণ্ঠ চলেনি: " + why, android.widget.Toast.LENGTH_LONG).show());
                 String want = c.getSharedPreferences("rs_voice", 0).getString("name", "");
                 for (Voice v : voices(tts)) if (v.getName().equals(want)) { tts.setVoice(v); break; }
+                tts.setPitch(1.25f);
                 if (tts.speak(t, TextToSpeech.QUEUE_ADD, null, id) != TextToSpeech.SUCCESS) return;
                 if (ok != null) ok.run();
                 try { do Thread.sleep(300); while (r == round && tts.isSpeaking()); } catch (InterruptedException e) {}
@@ -379,27 +459,33 @@ jobs:
             }
 
             static byte[] gemini(String key, String text) {
+              why = "Gemini key পৌঁছায়নি, অ্যাপটা একবার খুলুন";
               if (key.isEmpty()) return null;
               for (String model : MODELS) {
                 HttpURLConnection h = null;
                 try {
-                  JSONObject part = new JSONObject().put("text", text.replaceAll("[<>]", " ")).put("speech_metadata", new JSONObject().put("style", STYLE));
+                  boolean neu = model.startsWith("gemini-3.8");
+                  String words = text.replaceAll("[<>]", " ");
+                  JSONObject part = new JSONObject().put("text", neu ? words : "Say in a " + STYLE + " voice: " + words);
+                  if (neu) part.put("speech_metadata", new JSONObject().put("style", STYLE));
+                  JSONObject voice = neu ? new JSONObject().put("voice", "Leda") : new JSONObject().put("prebuiltVoiceConfig", new JSONObject().put("voiceName", "Leda"));
                   JSONObject body = new JSONObject()
                     .put("contents", new JSONArray().put(new JSONObject().put("role", "user").put("parts", new JSONArray().put(part))))
                     .put("generationConfig", new JSONObject().put("responseModalities", new JSONArray().put("AUDIO"))
-                      .put("speechConfig", new JSONObject().put("voiceConfig", new JSONObject().put("voice", "Leda"))));
+                      .put("speechConfig", new JSONObject().put("voiceConfig", voice)));
                   h = (HttpURLConnection) new URL("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent").openConnection();
                   h.setConnectTimeout(8000); h.setReadTimeout(20000); h.setDoOutput(true);
                   h.setRequestProperty("Content-Type", "application/json");
                   h.setRequestProperty("x-goog-api-key", key);
                   try (OutputStream o = h.getOutputStream()) { o.write(body.toString().getBytes("UTF-8")); }
-                  if (h.getResponseCode() != 200) continue;
+                  if (h.getResponseCode() != 200) { why = "HTTP " + h.getResponseCode(); continue; }
                   ByteArrayOutputStream in = new ByteArrayOutputStream();
                   try (InputStream s = h.getInputStream()) { byte[] buf = new byte[8192]; int n; while ((n = s.read(buf)) > 0) in.write(buf, 0, n); }
                   String data = new JSONObject(in.toString("UTF-8")).getJSONArray("candidates").getJSONObject(0).getJSONObject("content")
                     .getJSONArray("parts").getJSONObject(0).getJSONObject("inlineData").getString("data");
-                  return android.util.Base64.decode(data, android.util.Base64.DEFAULT);
-                } catch (Exception e) {
+                  why = "শব্দ বাজানো যায়নি";
+                    return android.util.Base64.decode(data, android.util.Base64.DEFAULT);
+                } catch (Exception e) { why = e.getClass().getSimpleName();
                 } finally { if (h != null) h.disconnect(); }
               }
               return null;
@@ -457,7 +543,7 @@ jobs:
           import java.util.*;
 
           public class RsNotify extends NotificationListenerService {
-            static final long WAIT = 10 * 60 * 1000L, QUIET = 6 * 60 * 60 * 1000L;
+            static final long WAIT = 20 * 1000L, QUIET = 6 * 60 * 60 * 1000L;
             static final String MAIL = "com.google.android.gm";
             static final List<String> CHAT = Arrays.asList("com.whatsapp", "com.whatsapp.w4b", "com.facebook.orca", "org.telegram.messenger", "com.google.android.apps.messaging", "com.samsung.android.messaging", "com.imo.android.imoim");
             static final String REPLY = "হ্যালো, আমি স্যারের অ্যাসিস্ট্যান্ট। স্যার এখন উত্তর দিতে পারছেন না। কিছু বলার থাকলে আমাকে বলুন, আমি স্যারকে জানিয়ে দেব।";
@@ -493,10 +579,10 @@ jobs:
               String sweet = "জান, " + name + (mail ? " মেইল পাঠিয়েছে।" : " মেসেজ দিয়েছে।") + (body.isEmpty() ? "" : " বলছে, " + body);
               SharedPreferences p = getSharedPreferences("rs_inbox", 0);
               String log = p.getString("new", "") + line + "\n";
+              SharedPreferences set = getSharedPreferences("rs_set", 0);
               p.edit().putString("new", log.substring(Math.max(0, log.length() - 2000))).apply();
-              Voz.say(this, tts, sweet, "n");
 
-              if (mail || x.extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION) || x.actions == null) return;
+              if (!set.getBoolean("reply", false) || mail || x.extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION) || x.actions == null) return;
               String id = pkg + "|" + who;
               Long last = replied.get(id);
               if (pending.containsKey(key) || (last != null && System.currentTimeMillis() - last < QUIET)) return;
@@ -505,6 +591,7 @@ jobs:
                 if (in == null || in.length == 0) continue;
                 Runnable r = () -> {
                   pending.remove(key);
+                  if (!getSharedPreferences("rs_set", 0).getBoolean("reply", false)) return;
                   Intent i = new Intent();
                   Bundle b = new Bundle();
                   for (RemoteInput ri : in) b.putCharSequence(ri.getResultKey(), REPLY);
@@ -680,6 +767,30 @@ jobs:
               return null;
             }
 
+            String seek(String pkg, String text) {
+              int sec;
+              try { sec = Integer.parseInt(text.trim()); } catch (Exception e) { return "How many seconds?"; }
+              try {
+                android.media.session.MediaSessionManager m = (android.media.session.MediaSessionManager) getSystemService(MEDIA_SESSION_SERVICE);
+                for (android.media.session.MediaController c : m.getActiveSessions(new android.content.ComponentName(this, RsNotify.class))) {
+                  android.media.session.PlaybackState s = c.getPlaybackState();
+                  if (!c.getPackageName().equalsIgnoreCase(pkg) || s == null || s.getPosition() < 0 || (s.getActions() & android.media.session.PlaybackState.ACTION_SEEK_TO) == 0) continue;
+                  long now = s.getPosition();
+                  if (s.getState() == android.media.session.PlaybackState.STATE_PLAYING) now += (long) ((android.os.SystemClock.elapsedRealtime() - s.getLastPositionUpdateTime()) * s.getPlaybackSpeed());
+                  c.getTransportControls().seekTo(Math.max(0, now + sec * 1000L));
+                  return "moved " + sec + " seconds";
+                }
+              } catch (Exception e) {}
+              if (!pkg.contains("youtube")) return "This app does not allow moving by seconds. Tell the user honestly.";
+              int times = Math.max(1, Math.min(6, Math.round(Math.abs(sec) / 10f)));
+              float x = getResources().getDisplayMetrics().widthPixels * (sec > 0 ? 0.8f : 0.2f), at = getResources().getDisplayMetrics().heightPixels * 0.18f;
+              GestureDescription.Builder g = new GestureDescription.Builder();
+              Path p = new Path(); p.moveTo(x, at);
+              for (int i = 0; i <= times; i++) g.addStroke(new GestureDescription.StrokeDescription(p, i * 150L, 40));
+              dispatchGesture(g.build(), null, null);
+              return "double tapped, moved about " + (times * 10) + " seconds";
+            }
+
             synchronized String run(String cmd, int id, String text, boolean ok) {
               AccessibilityNodeInfo root = getRootInActiveWindow();
               if (root == null) return "No screen available";
@@ -690,9 +801,12 @@ jobs:
               if (cmd.equals("back")) { performGlobalAction(GLOBAL_ACTION_BACK); return "done"; }
               if (cmd.equals("scroll")) {
                 float w = getResources().getDisplayMetrics().widthPixels, ht = getResources().getDisplayMetrics().heightPixels;
-                boolean up = text.equals("up");
-                swipe(w / 2, ht * (up ? 0.35f : 0.7f), w / 2, ht * (up ? 0.7f : 0.35f), 300); return "done";
+                if (text.equals("left")) swipe(w * 0.2f, ht / 2, w * 0.85f, ht / 2, 250);
+                else if (text.equals("right")) swipe(w * 0.85f, ht / 2, w * 0.2f, ht / 2, 250);
+                else { boolean up = text.equals("up"); swipe(w / 2, ht * (up ? 0.35f : 0.7f), w / 2, ht * (up ? 0.7f : 0.35f), 300); }
+                return "done";
               }
+              if (cmd.equals("seek")) return seek(pkg, text);
               if (cmd.equals("video")) {
                 AccessibilityNodeInfo v = find(root, text.trim().toLowerCase());
                 if (v == null) return "No video with duration " + text + " visible. Make sure the picker is open, or scroll and try again.";
@@ -700,13 +814,16 @@ jobs:
                 swipe(q.centerX(), q.centerY(), q.centerX(), q.centerY(), 80);
                 return "video selected";
               }
+              if (cmd.equals("type")) {
+                AccessibilityNodeInfo f = id >= 0 && id < nodes.size() ? nodes.get(id) : null;
+                if (f == null || !f.refresh() || !f.isEditable()) f = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+                if (f == null || f.isPassword()) return "No text box is focused. Tap the text box first.";
+                Bundle a = new Bundle(); a.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
+                return f.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, a) ? "typed" : "could not type";
+              }
               if (id < 0 || id >= nodes.size()) return "Unknown element, read the screen again";
               AccessibilityNodeInfo n = nodes.get(id);
               if (!n.refresh()) return "Screen changed, read it again";
-              if (cmd.equals("type")) {
-                Bundle a = new Bundle(); a.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
-                return n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, a) ? "typed" : "could not type";
-              }
               String name = deep(n, 0).toLowerCase();
               boolean publish = text.equals("uploadok") && pkg.contains("youtube") && name.matches("upload( short| video)?|আপলোড( করুন)?");
               if (publish) ok = true;
