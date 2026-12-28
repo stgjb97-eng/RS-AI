@@ -1,0 +1,66 @@
+name: Build RS AI Admin APK
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/admin-apk.yml']
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - name: Create Android project
+        run: |
+          mkdir -p adm/app/src/main/java/com/rsai/admin adm/app/src/main/res/drawable
+          cp rs-ai-logo.jpg adm/app/src/main/res/drawable/logo.jpg
+          cat > adm/settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          include ':app'
+          EOF
+          cat > adm/app/build.gradle <<'EOF'
+          plugins { id 'com.android.application' version '8.7.3' }
+          android {
+            namespace 'com.rsai.admin'
+            compileSdk 35
+            defaultConfig { applicationId 'com.rsai.admin'; minSdk 24; targetSdk 34; versionCode 1; versionName '1.0' }
+          }
+          EOF
+          cat > adm/app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <uses-permission android:name="android.permission.INTERNET"/>
+            <application android:label="RS AI Admin" android:icon="@drawable/logo" android:allowBackup="false">
+              <activity android:name=".MainActivity" android:exported="true" android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar" android:configChanges="orientation|screenSize|keyboardHidden">
+                <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          EOF
+          cat > adm/app/src/main/java/com/rsai/admin/MainActivity.java <<'EOF'
+          package com.rsai.admin;
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.webkit.*;
+
+          public class MainActivity extends Activity {
+            @Override protected void onCreate(Bundle b) {
+              super.onCreate(b);
+              WebView w = new WebView(this);
+              w.getSettings().setJavaScriptEnabled(true);
+              w.getSettings().setDomStorageEnabled(true);
+              w.setWebViewClient(new WebViewClient());
+              w.setWebChromeClient(new WebChromeClient());
+              setContentView(w);
+              w.loadUrl("https://stgjb97-eng.github.io/RS-AI/admin.html");
+            }
+          }
+          EOF
+      - name: Build
+        run: cd adm && gradle assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RS-AI-Admin-APK
+          path: adm/app/build/outputs/apk/debug/app-debug.apk
