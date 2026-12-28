@@ -1,5 +1,5 @@
 (()=>{
-const API=''; // Apps Script Web App URL এখানে বসবে
+const API='https://script.google.com/macros/s/AKfycbxjXBnRoczuL0ToQ0HR5eY5YDZtqCAmwuTYII22IENJnZ2VvlCBLlzj4kXF8S0S-htRjg/exec';
 const get=(k,d)=>{try{return localStorage.getItem(k)||d}catch(e){return d}},set=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
 let uid=get('vipuid');if(!uid){uid=crypto.randomUUID();set('vipuid',uid)}
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
