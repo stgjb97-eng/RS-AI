@@ -34,6 +34,8 @@ jobs:
           cat > apk/app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
             <uses-permission android:name="android.permission.INTERNET"/>
+            <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+            <uses-permission android:name="com.android.alarm.permission.SET_ALARM"/>
             <uses-permission android:name="android.permission.READ_CONTACTS"/>
             <uses-permission android:name="android.permission.CALL_PHONE"/>
             <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
@@ -107,7 +109,7 @@ jobs:
                 }
                 @Override public void onReceivedError(WebView v, WebResourceRequest r, android.webkit.WebResourceError err) {
                   if (!r.isForMainFrame()) return;
-                  v.loadDataWithBaseURL(null, "<meta name=viewport content='width=device-width,initial-scale=1'><body style='margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#080b12;color:#eef;font-family:sans-serif;text-align:center'><div style='margin:24px;padding:28px 20px;border:1px solid #2d3441;border-radius:18px;background:#121620'><h2 style='margin:0 0 14px'>ইন্টারনেট সংযোগ নেই</h2><p style='line-height:1.7;color:#b9c0cf'>ফ্রি ইউজাররা ইন্টারনেট ছাড়া অ্যাপ চালাতে পারেন না। প্রিমিয়াম নিলে ইন্টারনেট ছাড়াও RS ব্যবহার করতে পারবেন, আর অনেক সাধারণ কথার উত্তর অফলাইনেই পাবেন।</p><p style='color:#e3b341;font-size:13px'>প্রিমিয়াম শীঘ্রই আসছে</p><a href='"+SITE+"' style='display:block;padding:14px;border-radius:12px;background:#2563eb;color:#fff;text-decoration:none'>আবার চেষ্টা করুন</a></div>", "text/html", "utf-8", null);
+                  v.loadDataWithBaseURL(null, "<meta name=viewport content='width=device-width,initial-scale=1'><body style='margin:0'><div style='box-sizing:border-box;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:18px;background:#040a12;text-align:center;font-family:sans-serif'><div style='width:100%;max-width:400px;box-sizing:border-box;border:2px solid transparent;border-radius:26px;padding:24px 20px;background:linear-gradient(#08101a,#08101a) padding-box,linear-gradient(90deg,#ff5252,#ff9800) border-box'><div style='width:74px;height:74px;margin:0 auto 16px;border-radius:50%;border:2px solid #ff5252;background:#3a1e24;display:flex;align-items:center;justify-content:center'><svg width=38 height=38 viewBox=\"0 0 24 24\" fill=none stroke=\"#ff5252\" stroke-width=2.4 stroke-linecap=round><path d=\"M2 8.5a15 15 0 0120 0M5.5 12.5a10 10 0 0113 0M9 16a5 5 0 016 0M12 19.5h.01M4 3l16 17\"/></svg></div><h2 style='margin:0 0 10px;font-size:22px;color:#fff'>কোন ইন্টারনেট সংযোগ নেই</h2><p style='margin:0 0 18px;line-height:1.6;color:#94a3b8'>ইন্টারনেট চালু করুন। প্রিমিয়াম ছাড়া অ্যাপ ইন্টারনেট ছাড়া চলে না।</p><div style='text-align:left;border:1px solid #b8900f;border-radius:18px;background:#2a2917;padding:16px;margin-bottom:18px;line-height:1.6;color:#fff'><b style='color:#ffd54a;font-size:17px'>👑 প্রিমিয়াম নিলে ইন্টারনেট ছাড়াও চলবে</b><div style='margin-top:8px'>• ইন্টারনেট ছাড়াই RS-এর সাথে কথা বলা</div><div>• অনেক সাধারণ কথা ও প্রশ্নের উত্তর অফলাইনে</div><div>• টর্চ, অ্যালার্ম, সময়, ব্যাটারি, নোট</div><div>• প্রতি ২৪ ঘণ্টায় একবার ইন্টারনেটে যাচাই লাগবে</div><p style='margin:10px 0 0;font-size:13px;color:#94a3b8'>প্রিমিয়াম কিনতে একবার ইন্টারনেট চালু করে প্রিমিয়াম পেজে যান।</p></div><a href='"+SITE+"' style='display:block;width:100%;box-sizing:border-box;padding:15px;border:0;border-radius:14px;background:#00e5ff;color:#06121a;font-weight:700;font-size:16px;text-decoration:none'>↻ পুনরায় চেষ্টা করুন (Retry)</a></div></div>", "text/html", "utf-8", null);
                   v.postDelayed(() -> { Voz.stop(tts); Voz.say(MainActivity.this, tts, "ইন্টারনেট সংযোগ নেই। ফ্রি ইউজাররা ইন্টারনেট ছাড়া অ্যাপ চালাতে পারেন না। প্রিমিয়াম নিলে ইন্টারনেট ছাড়াও RS ব্যবহার করতে পারবেন, আর অনেক সাধারণ কথার উত্তর অফলাইনেই পাবেন।", "off"); }, 1500);
                 }
                 @Override public void onPageFinished(WebView v, String url) {
@@ -228,6 +230,22 @@ jobs:
                 });
               }
               @JavascriptInterface public void setTalk(boolean on) { flag("talk", on); }
+              @JavascriptInterface public void notice(String t) { Voz.stop(tts); Voz.say(MainActivity.this, tts, t, "off"); }
+              @JavascriptInterface public boolean torch(boolean on) {
+                try {
+                  android.hardware.camera2.CameraManager m = (android.hardware.camera2.CameraManager) getSystemService(CAMERA_SERVICE);
+                  for (String id : m.getCameraIdList())
+                    if (Boolean.TRUE.equals(m.getCameraCharacteristics(id).get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE))) { m.setTorchMode(id, on); return true; }
+                } catch (Exception e) {}
+                return false;
+              }
+              @JavascriptInterface public boolean alarm(int hour, int minute) {
+                try {
+                  startActivity(new Intent(android.provider.AlarmClock.ACTION_SET_ALARM).putExtra(android.provider.AlarmClock.EXTRA_HOUR, hour)
+                    .putExtra(android.provider.AlarmClock.EXTRA_MINUTES, minute).putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, true));
+                  return true;
+                } catch (Exception e) { return false; }
+              }
               @JavascriptInterface public void askCamera() { runOnUiThread(() -> requestPermissions(new String[]{"android.permission.CAMERA"}, 6)); }
               @JavascriptInterface public void setJaan(boolean on) { flag("jaan", on); }
               @JavascriptInterface public String getMessages() {
@@ -467,7 +485,7 @@ jobs:
                 byte[] sound = gemini(c.getSharedPreferences("rs_voice", 0).getString("key", ""), t);
                 if (r != round) return;
                 if (sound != null && play(sound, r)) { if (ok != null) ok.run(); return; }
-                if (!"off".equals(id)) new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> android.widget.Toast.makeText(c, "ফিলিংস কণ্ঠ চলেনি: " + why, android.widget.Toast.LENGTH_LONG).show());
+                if (!"off".equals(id) && !"UnknownHostException".equals(why)) new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> android.widget.Toast.makeText(c, "ফিলিংস কণ্ঠ চলেনি: " + why, android.widget.Toast.LENGTH_LONG).show());
                 String want = c.getSharedPreferences("rs_voice", 0).getString("name", "");
                 for (Voice v : voices(tts)) if (v.getName().equals(want)) { tts.setVoice(v); break; }
                 tts.setPitch(1.25f);
