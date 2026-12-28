@@ -48,7 +48,7 @@ function answer(t){
 /* অফলাইনে পাঠানো: প্রিমিয়াম সুবিধা */
 const vip=()=>+(localStorage.getItem('vipuntil')||0)>Date.now()&&Date.now()-(+localStorage.getItem('vipcheck')||0)<864e5;
 function reply(t,w){
- const a=!vip()?SAY:answer(t)||'এটা অফলাইনে আমার জানা নেই। নেট চালু করে জিজ্ঞেস করলে মনে রেখে দেবো।';
+ const a=answer(t)||'এই প্রশ্নের উত্তর আমার অফলাইন ডাটাবেসে নেই। ইন্টারনেট চালু করলে AI থেকে বিস্তারিত উত্তর পাবেন।';
  w.textContent=a;w.scrollIntoView();if(cfg.voice)A?.speak?A.speak(a):speak(a)}
 function offline(t){$('q').value='';$('hero').style.display='none';go('chat');document.body.classList.remove('home');bubble(t,true);reply(t,bubble('...'))}
 const online=window.send;
@@ -100,14 +100,14 @@ del.onclick=()=>{learned={};cleared=Date.now();store('qa',learned);store('qaClea
 later();
 
 /* ফ্রি ইউজার অফলাইনে ঢুকলে: লক স্ক্রিন আর ভয়েস */
-const SAY='ইন্টারনেট সংযোগ নেই। ফ্রি ইউজাররা ইন্টারনেট ছাড়া অ্যাপ চালাতে পারেন না। প্রিমিয়াম নিলে ইন্টারনেট ছাড়াও RS ব্যবহার করতে পারবেন, আর অনেক সাধারণ কথার উত্তর অফলাইনেই পাবেন।';
+const SAY='ইন্টারনেট সংযোগ নেই। অফলাইন মোডে সাধারণ প্রশ্ন, সংরক্ষিত উত্তর এবং ফোনের কিছু টুল ব্যবহার করা যাবে। জটিল বা নতুন প্রশ্নের জন্য ইন্টারনেট লাগবে।';
 const gate=document.createElement('div');gate.id='offgate';gate.style.cssText='position:fixed;inset:0;z-index:100;overflow:auto;display:none';
 gate.innerHTML=`<div style="box-sizing:border-box;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:18px;background:#040a12;text-align:center;font-family:sans-serif"><div style='width:100%;max-width:400px;box-sizing:border-box;border:2px solid transparent;border-radius:26px;padding:24px 20px;background:linear-gradient(#08101a,#08101a) padding-box,linear-gradient(90deg,#ff5252,#ff9800) border-box'><div style='width:74px;height:74px;margin:0 auto 16px;border-radius:50%;border:2px solid #ff5252;background:#3a1e24;display:flex;align-items:center;justify-content:center'><svg width=38 height=38 viewBox="0 0 24 24" fill=none stroke="#ff5252" stroke-width=2.4 stroke-linecap=round><path d="M2 8.5a15 15 0 0120 0M5.5 12.5a10 10 0 0113 0M9 16a5 5 0 016 0M12 19.5h.01M4 3l16 17"/></svg></div><h2 style='margin:0 0 10px;font-size:22px;color:#fff'>কোন ইন্টারনেট সংযোগ নেই</h2><p style='margin:0 0 18px;line-height:1.6;color:#94a3b8'>ইন্টারনেট চালু করুন। প্রিমিয়াম ছাড়া অ্যাপ ইন্টারনেট ছাড়া চলে না।</p><div style='text-align:left;border:1px solid #b8900f;border-radius:18px;background:#2a2917;padding:16px;margin-bottom:18px;line-height:1.6;color:#fff'><b style='color:#ffd54a;font-size:17px'>👑 প্রিমিয়াম নিলে ইন্টারনেট ছাড়াও চলবে</b><div style='margin-top:8px'>• ইন্টারনেট ছাড়াই RS-এর সাথে কথা বলা</div><div>• অনেক সাধারণ কথা ও প্রশ্নের উত্তর অফলাইনে</div><div>• টর্চ, অ্যালার্ম, সময়, ব্যাটারি, নোট</div><div>• প্রতি ২৪ ঘণ্টায় একবার ইন্টারনেটে যাচাই লাগবে</div><p style='margin:10px 0 0;font-size:13px;color:#94a3b8'>প্রিমিয়াম কিনতে একবার ইন্টারনেট চালু করে প্রিমিয়াম পেজে যান।</p></div><button style="display:block;width:100%;box-sizing:border-box;padding:15px;border:0;border-radius:14px;background:#00e5ff;color:#06121a;font-weight:700;font-size:16px;text-decoration:none">↻ পুনরায় চেষ্টা করুন (Retry)</button></div></div>`;
 document.documentElement.append(gate);
 const tell=()=>{if(A?.notice)A.notice(SAY);else if(A?.speak)A.speak(SAY);else speak(SAY)};
 setTimeout(()=>{if(navigator.onLine)A?.warm?.(SAY)},5000);
 function check(){
- const lock=!navigator.onLine&&!vip(),shown=gate.style.display==='block';
+ const lock=false,shown=gate.style.display==='block';
  gate.style.display=lock?'block':'none';
  if(lock&&!shown){window.rsStop?.();setTimeout(tell,1200)}}
 gate.querySelector('button').onclick=()=>{if(navigator.onLine)location.reload();else tell()};
