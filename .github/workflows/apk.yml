@@ -859,6 +859,24 @@ jobs:
               if (pkg.matches(".*(bkash|nagad|rocket|dbbl|bank|paypal|binance|upay|wallet|paisa|settings|packageinstaller|permissioncontroller).*"))
                 return "Blocked: this screen is protected, the user must do it by hand";
               if (cmd.equals("screen")) { nodes.clear(); StringBuilder b = new StringBuilder("app: " + pkg + "\n"); walk(root, b); return b.toString(); }
+              if (cmd.equals("tap_point")) {
+                boolean game = pkg.matches(".*(freefire|pesam|efootball|konami|tencent[.]ig|pubg|mobilelegends).*");
+                try {
+                  android.content.pm.ApplicationInfo ai = getPackageManager().getApplicationInfo(String.valueOf(root.getPackageName()), 0);
+                  game = game || ai.category == android.content.pm.ApplicationInfo.CATEGORY_GAME;
+                } catch (Exception ignored) {}
+                if (!game) return "Position taps work only inside games. Use phone_tap here.";
+                String[] xy = text.split(",");
+                float px = Float.parseFloat(xy[0].trim()) / 100f, py = Float.parseFloat(xy[1].trim()) / 100f;
+                android.util.DisplayMetrics m = new android.util.DisplayMetrics();
+                ((android.view.WindowManager) getSystemService(WINDOW_SERVICE)).getDefaultDisplay().getRealMetrics(m);
+                float sw = m.widthPixels, sh = m.heightPixels, fw = Math.min(sw, sh), fh = Math.max(sw, sh);
+                float k = Math.min(fw / sw, fh / sh);
+                float x = (px * fw - (fw - sw * k) / 2) / k, yy = (py * fh - (fh - sh * k) / 2) / k;
+                if (x < 0 || yy < 0 || x >= sw || yy >= sh) return "That point is outside the screen";
+                swipe(x, yy, x, yy, 60);
+                return "tapped";
+              }
               if (cmd.equals("back")) { performGlobalAction(GLOBAL_ACTION_BACK); return "done"; }
               if (cmd.equals("scroll")) {
                 float w = getResources().getDisplayMetrics().widthPixels, ht = getResources().getDisplayMetrics().heightPixels;
