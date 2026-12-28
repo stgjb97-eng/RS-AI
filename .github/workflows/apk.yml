@@ -229,6 +229,7 @@ jobs:
               }
               @JavascriptInterface public void setTalk(boolean on) { flag("talk", on); }
               @JavascriptInterface public void askCamera() { runOnUiThread(() -> requestPermissions(new String[]{"android.permission.CAMERA"}, 6)); }
+              @JavascriptInterface public void setJaan(boolean on) { flag("jaan", on); }
               @JavascriptInterface public String getMessages() { return getSharedPreferences("rs_inbox", 0).getString("new", ""); }
               @JavascriptInterface public boolean getRead() { return getSharedPreferences("rs_set", 0).getBoolean("read", false); }
               @JavascriptInterface public void setRead(boolean on) { flag("read", on); if (!on) Voz.stop(tts); }
@@ -454,7 +455,7 @@ jobs:
               final int r = round;
               LINE.execute(() -> {
                 if (r != round) return;
-                String t = clean(text);
+                String t = clean(c.getSharedPreferences("rs_set", 0).getBoolean("jaan", true) ? text : text.replace("জান, ", ""));
                 if (t.isEmpty()) return;
                 byte[] sound = gemini(c.getSharedPreferences("rs_voice", 0).getString("key", ""), t);
                 if (r != round) return;
