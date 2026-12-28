@@ -3,7 +3,7 @@ const API='https://script.google.com/macros/s/AKfycbxjXBnRoczuL0ToQ0HR5eY5YDZtqC
 const get=(k,d)=>{try{return localStorage.getItem(k)||d}catch(e){return d}},set=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
 let uid=get('vipuid');if(!uid){uid=crypto.randomUUID();set('vipuid',uid)}
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const gname=()=>window.Android?.accountName?.()||'',uname=()=>gname()||get('vipname','');
+const gname=()=>window.Android?.accountName?.()||'',uname=()=>{let n='';try{n=JSON.parse(get('nick','""'))||''}catch(e){}return gname()||get('vipname','')||n};
 document.head.insertAdjacentHTML('beforeend',`<style>
 #vip{position:fixed;inset:0;z-index:30;overflow:auto;display:none;padding:14px 14px calc(30px + env(safe-area-inset-bottom));background:linear-gradient(145deg,#12041f,#3b0f6b 45%,#14051f 80%);color:#fff;text-align:center}
 #vip.on{display:block}#vip .c{border:1px solid #9d4edd;border-radius:18px;background:#2a0f4ad9;padding:12px;margin:10px 0;box-shadow:0 0 16px #7e22ce55}
@@ -25,7 +25,6 @@ document.head.insertAdjacentHTML('beforeend',`<style>
 const box=document.createElement('div');box.id='vip';document.body.append(box);
 document.head.insertAdjacentHTML('beforeend',`<style>
 #vip{background:#0f1220}#vip .c{background:#181c2e;border:1px solid #2c3250;box-shadow:none;border-radius:12px}
-#vip .ring{width:96px;height:96px}#vip .ring:before{animation:none;filter:none;background:#c9a44c}#vip .ring img{inset:2px;width:92px;height:92px}
 #vip button{background:#c9a44c;color:#14110a;border-radius:10px}#vip .gold{background:none;color:#e3c477;padding:6px}
 #vip .price{color:#e3c477}#vip .row{border-radius:12px}#vip input{background:#111425;border-color:#2c3250}#vip small{color:#a9aec4}
 #vip .m button{border-radius:12px;border-width:2px}#vip .bk{background:#b91260}#vip .ng{background:#c8541a}#vip .m .sel{border-color:#fff;box-shadow:none}#vip div.m{background:none;border:0;padding:0;margin:0;max-width:none;width:100%}
@@ -44,14 +43,13 @@ async function call(body){
   if(r.error)msg=r.error;else{data=r;msg=body.a==='buy'?'জমা হয়েছে':'';apply(r.user.until);badge();if(body.a==='buy'){view='home';trx=sender=''}}}
  catch(e){msg='সংযোগ হয়নি। আবার চেষ্টা করুন।'}draw()}
 function badge(){if(+get('vipuntil',0)>Date.now()){const b=[...document.querySelectorAll('header button')].find(x=>/প্রিমিয়াম|VIP/.test(x.textContent));const s=b?.querySelector('span');if(s)s.textContent='VIP'}}
-const head=()=>`<div class="ring"><img src="${esc(get('vippic','rs-vip.jpg'))}" alt="RS AI"></div>`;
+const head=()=>`<div class="ring"><img src="rs-vip.jpg" alt="RS AI"></div>`;
 function home(){
  const u=data?.user||{},on=u.until>Date.now(),last=data?.last;
  return `${head()}<h2 style="margin:6px">RS AI VIP</h2><div class="gold">প্রিমিয়াম প্ল্যান</div>
 <div class="c"><b>${esc(uname()||'ব্যবহারকারী')}</b><br>${on?''+esc(u.plan)+' চালু<br><small>মেয়াদ: '+(u.until-Date.now()>3e12?'আজীবন':new Date(u.until).toLocaleString('bn-BD'))+'</small>':'<small>ফ্রি প্ল্যান</small>'}
 ${last?`<br><small>শেষ পেমেন্ট ${esc(last.trx)}: ${{pending:'যাচাই চলছে',approved:'Approved',rejected:'বাতিল'}[last.status]}</small>`:''}</div>
-<div class="g">${(data?.plans||names.map(name=>({name}))).map(p=>`<div class="c"><b>${esc(p.name)}</b><div class="price">${data?price(p):'…'}</div><small>${days(p)}</small><br><button data-p="${esc(p.id||'')}">নির্বাচন করুন ›</button></div>`).join('')}</div>
-<div class="c"><small>ছবি ও তথ্য</small><input type="file" accept="image/*" data-pic>${gname()?'':`<input data-n="vipname" placeholder="আপনার নাম" value="${esc(uname())}">`}<input data-n="vipphone" type="tel" placeholder="ফোন নম্বর" value="${esc(get('vipphone',''))}"><small>ID: ${uid}</small></div>`}
+<div class="g">${(data?.plans||names.map(name=>({name}))).map(p=>`<div class="c"><b>${esc(p.name)}</b><div class="price">${data?price(p):'…'}</div><small>${days(p)}</small><br><button data-p="${esc(p.id||'')}">নির্বাচন করুন ›</button></div>`).join('')}</div>`}
 function detail(){const p=plan;return `${head()}<div class="c"><b>${esc(p.name)}</b><div class="price">${price(p)}</div><small>${days(p)} ${esc(p.note||'')}</small></div>
 <div class="gold">RS AI-তে যা যা পাবেন </div>${feats.map(f=>`<div class="c row">${f}</div>`).join('')}
 <div class="c row"><b>VIP ব্যাজ</b> (শুধু VIP-এর জন্য)</div><small>কথা বলা সবার জন্য ফ্রি। বাকি সব সুবিধা শুধু VIP সদস্যদের জন্য।</small>
@@ -77,7 +75,6 @@ box.onclick=e=>{const t=e.target.closest('button');if(!t)return;const d=t.datase
  if(d.paste){const i=box.querySelector('[data-'+d.paste+']');Promise.resolve(navigator.clipboard?.readText()).then(v=>{if(!v)throw 0;i.value=v.trim();d.paste==='t'?trx=i.value:sender=i.value}).catch(()=>{i.focus();i.placeholder='চেপে ধরে পেস্ট করুন'})}
  if('ok'in d){call({a:'buy',plan:plan.id,method,trx,sender:sender.trim()});box.scrollTop=0}};
 box.oninput=e=>{const t=e.target;if('t'in t.dataset)trx=t.value;if('s'in t.dataset)sender=t.value;if(t.dataset.n)set(t.dataset.n,t.value.trim())};
-box.onchange=e=>{const t=e.target;if('pic'in t.dataset&&t.files[0])createImageBitmap(t.files[0]).then(i=>{const c=document.createElement('canvas'),s=Math.min(i.width,i.height);c.width=c.height=300;c.getContext('2d').drawImage(i,(i.width-s)/2,(i.height-s)/2,s,s,0,0,300,300);set('vippic',c.toDataURL('image/jpeg',.8));draw()})};
 window.rsVip=()=>{view='home';msg='';box.classList.add('on');draw();call({a:'me'})};
 const old=window.rsBack;window.rsBack=()=>box.classList.contains('on')?(back(),true):!!old?.();
 /* VIP গেট: মেয়াদ সবসময় সার্ভার থেকে যাচাই হয় */
