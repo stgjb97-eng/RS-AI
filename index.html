@@ -277,7 +277,7 @@ const MODELS=['gemini-live-1','gemini-3.8-live','gemini-3.1-flash-live-preview']
 let ws,mic,inC,outC,node,next=0,on=false,playing=[],me='',ai='',mb,ab;
 const b64=a=>{let s='';new Uint8Array(a).forEach(c=>s+=String.fromCharCode(c));return btoa(s)};
 function quiet(){playing.forEach(x=>{try{x.stop()}catch(e){}});playing=[];next=0}
-function stop(msg){on=false;window.Android?.stopBg?.();const w=ws;ws=null;w?.close();node?.disconnect();mic?.getTracks().forEach(t=>t.stop());quiet();inC?.close();outC?.close();inC=outC=node=mic=null;state('',msg||'ভয়েস বন্ধ')}
+function stop(msg){if(me||ai){opened=true;done()}on=false;window.Android?.stopBg?.();const w=ws;ws=null;w?.close();node?.disconnect();mic?.getTracks().forEach(t=>t.stop());quiet();inC?.close();outC?.close();inC=outC=node=mic=null;state('',msg||'ভয়েস বন্ধ')}
 function play(data){const r=atob(data),n=r.length/2,buf=outC.createBuffer(1,n,24000),f=buf.getChannelData(0);
  for(let i=0;i<n;i++){let v=r.charCodeAt(2*i)|r.charCodeAt(2*i+1)<<8;f[i]=(v>32767?v-65536:v)/32768}
  const s=outC.createBufferSource();s.buffer=buf;s.connect(outC.an||outC.destination);next=Math.max(next,outC.currentTime);s.start(next);next+=buf.duration;
@@ -954,4 +954,22 @@ body.home #chat #globe{margin:0 auto}
 setTimeout(()=>{try{if(sessionStorage.getItem('salam'))return;sessionStorage.setItem('salam','1')}catch(e){}speak('আসসালামু আলাইকুম')},1500);
 </script>
 <script src="premium.js"></script>
+<script>
+(()=>{
+const E=/[\u{1F000}-\u{1FAFF}\u2600-\u27BF\u23E9-\u23FF]\uFE0F?\s*/gu;
+const svg=d=>`<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+const mic=svg('M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3');
+const icons={mic,mini:mic,att:svg('M12 5v14M5 12h14'),voice:svg('M4 11l8-7 8 7M6 10v10h12V10')};
+function clean(){
+ for(const [id,i] of Object.entries(icons)){const b=document.getElementById(id);if(b&&!b.querySelector('svg')&&b.textContent.trim())b.innerHTML=i}
+ const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+ for(let n;(n=w.nextNode());){
+  if(n.parentElement.closest('#log,#chats,#st,script,style,textarea'))continue;
+  const t=n.nodeValue.replace(E,'');
+  if(t!==n.nodeValue&&/\p{L}/u.test(t))n.nodeValue=t}}
+let wait;new MutationObserver(()=>{wait=wait||requestAnimationFrame(()=>{wait=0;clean()})}).observe(document.body,{subtree:true,childList:true,characterData:true});
+clean();
+})();
+</script>
+
 </body></html>
