@@ -54,7 +54,7 @@ ${last?`<br><small>শেষ পেমেন্ট ${esc(last.trx)}: ${{pending:
 <div class="c"><small>ছবি ও তথ্য</small><input type="file" accept="image/*" data-pic>${gname()?'':`<input data-n="vipname" placeholder="আপনার নাম" value="${esc(uname())}">`}<input data-n="vipphone" type="tel" placeholder="ফোন নম্বর" value="${esc(get('vipphone',''))}"><small>ID: ${uid}</small></div>`}
 function detail(){const p=plan;return `${head()}<div class="c"><b>${esc(p.name)}</b><div class="price">${price(p)}</div><small>${days(p)} ${esc(p.note||'')}</small></div>
 <div class="gold">RS AI-তে যা যা পাবেন </div>${feats.map(f=>`<div class="c row">${f}</div>`).join('')}
-<div class="c row"><b>VIP ব্যাজ</b> (শুধু VIP-এর জন্য)</div><small>এই সব ফিচার শুধু VIP সদস্যদের জন্য।</small>
+<div class="c row"><b>VIP ব্যাজ</b> (শুধু VIP-এর জন্য)</div><small>কথা বলা সবার জন্য ফ্রি। বাকি সব সুবিধা শুধু VIP সদস্যদের জন্য।</small>
 <button class="wide" data-up>${p.id==='trial'?'ফ্রি ট্রায়াল চালু করুন':'আপগ্রেড করুন এখনই'} ›</button>`}
 function pay(){const p=plan,n=data.pay,k=n[method]?method:n.bkash?'bkash':'nagad';method=k;
  return `<div class="gold">${esc(p.name)} • ৳${esc(p.price)}</div>${head()}<h2 style="margin:4px">RS AI</h2><div class="gold">Payment Page</div>
@@ -86,17 +86,21 @@ const active=()=>until>Date.now();
 const need=document.createElement('div');need.id='need';document.body.append(need);
 function popup(text){need.innerHTML=`<div role="dialog" aria-modal="true"><p>${text||'আপনার এখন প্রিমিয়াম প্ল্যান নেই। প্রিমিয়াম প্ল্যান ছাড়া এই ফিচারগুলো ব্যবহার করতে পারবেন না। VIP নিন এবং সব সুবিধা উপভোগ করুন।'}</p><button data-go-vip>Upgrade to VIP</button><button>পরে করব</button></div>`;need.classList.add('on')}
 need.onclick=e=>{const b=e.target.closest('button');if(!b&&e.target!==need)return;need.classList.remove('on');if(b&&'goVip'in b.dataset)window.rsVip()};
-function lock(){window.rsStop?.();const A=window.Android;A?.stopShare?.();A?.setRead?.(false);A?.setReply?.(false)}
+function lock(){const A=window.Android;A?.stopShare?.();A?.setRead?.(false);A?.setReply?.(false)}
 function apply(u){until=+u||0;checked=Date.now();set('vipuntil',until);const s=document.querySelector('#pro span');if(s)s.textContent=active()?'VIP':'প্রিমিয়াম';if(!active())lock()}
 async function refresh(){try{const r=await(await fetch(API,{method:'POST',body:JSON.stringify({uid,name:uname(),phone:get('vipphone',''),a:'me'})})).json();if(!r.user)return false;apply(r.user.until);return true}catch(e){return false}}
-const LOCKED='#mic,#mini,#send,#scan,#att,#scr,#img,#plus button,#g button';
+const LOCKED='#scan,#att,#scr,#img,#plus button,#g button,[data-go=tasks],[data-go=tools],#share,#mem,#mem2';
 const isLocked=t=>t.closest(LOCKED)||/ফোন কন্ট্রোল/.test(t.closest('button')?.textContent||'')||(t.matches('input[type=checkbox]')&&/মেসেজ পড়ে|অটো রিপ্লাই/.test(t.closest('label')?.textContent||''));
 function guard(e,el,retry){
  if(active()&&Date.now()-checked<300000)return;
  e.preventDefault();e.stopImmediatePropagation();
  refresh().then(ok=>{if(active()){if(ok||until)retry(el)}else popup(ok?'':'VIP যাচাই করা যায়নি। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।')})}
 document.addEventListener('click',e=>{const t=e.target;if(t.id==='img'||!isLocked(t))return;guard(e,t.closest('button')||t,x=>x.click())},true);
-document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='q')guard(e,e.target,()=>document.getElementById('send').click())},true);
+/* ফ্রি প্ল্যানে শুধু কথা বলা: অ্যাপ খোলা, ছবি বানানো ইত্যাদি বন্ধ */
+window.rsVipActive=active;window.rsNeed=()=>popup();
+const deny=()=>{popup();return 'এই সুবিধার জন্য VIP প্ল্যান লাগবে।'};
+const cmd=window.command;window.command=t=>active()?cmd(t):command_ok(t)?deny():null;
+for(const f of ['banana_','logo_','draw_']){const old=window[f];window[f]=(...x)=>active()?old(...x):Promise.resolve(deny())}
 refresh();setInterval(()=>{if(until&&!active())apply(until);refresh()},60000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
 setTimeout(badge,500);
