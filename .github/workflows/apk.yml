@@ -137,6 +137,18 @@ jobs:
                 }
                 @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
                   files = cb;
+                  if (p.isCaptureEnabled() && android.os.Build.VERSION.SDK_INT >= 29) {
+                    if (checkSelfPermission(android.Manifest.permission.CAMERA) != 0) {
+                      requestPermissions(new String[]{android.Manifest.permission.CAMERA}, 10);
+                      files.onReceiveValue(null); files = null; return true;
+                    }
+                    ContentValues cv = new ContentValues();
+                    cv.put("_display_name", "rs-ai-" + System.currentTimeMillis() + ".jpg");
+                    cv.put("mime_type", "image/jpeg");
+                    shot = getContentResolver().insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv);
+                    startActivityForResult(new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE).putExtra(android.provider.MediaStore.EXTRA_OUTPUT, shot), 8);
+                    return true;
+                  }
                   startActivityForResult(p.createIntent(), 2);
                   return true;
                 }
@@ -314,6 +326,53 @@ jobs:
               android.speech.SpeechRecognizer ear;
               boolean talking;
 
+              android.speech.SpeechRecognizer pen;
+              boolean writing;
+              @JavascriptInterface public void dictate() {
+                runOnUiThread(() -> {
+                  if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != 0) {
+                    requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 9);
+                    js("window.rsDict&&rsDict('err','মাইকের অনুমতি দিয়ে আবার চাপুন।')");
+                    return;
+                  }
+                  Voz.stop(tts); writing = true; write();
+                });
+              }
+              @JavascriptInterface public void dictateStop() {
+                runOnUiThread(() -> { writing = false; if (pen != null) { pen.destroy(); pen = null; } });
+              }
+              void write() {
+                if (pen != null) { pen.destroy(); pen = null; }
+                if (!android.speech.SpeechRecognizer.isRecognitionAvailable(MainActivity.this)) {
+                  writing = false; js("window.rsDict&&rsDict('err','এই ফোনে ভয়েস সার্ভিস নেই।')"); return;
+                }
+                pen = android.speech.SpeechRecognizer.createSpeechRecognizer(MainActivity.this);
+                pen.setRecognitionListener(new android.speech.RecognitionListener() {
+                  void put(String kind, android.os.Bundle b) {
+                    ArrayList<String> r = b.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION);
+                    if (writing && r != null && !r.isEmpty() && r.get(0).length() > 0) js("window.rsDict&&rsDict('" + kind + "'," + JSONObject.quote(r.get(0)) + ")");
+                  }
+                  public void onPartialResults(android.os.Bundle b) { put("part", b); }
+                  public void onResults(android.os.Bundle b) { put("final", b); if (writing) write(); }
+                  public void onError(int e) {
+                    if (!writing) return;
+                    if (e == 6 || e == 7) { write(); return; }
+                    writing = false; js("window.rsDict&&rsDict('err','ভয়েস থেমে গেছে (কোড " + e + ")। আবার চাপুন।')");
+                  }
+                  public void onReadyForSpeech(android.os.Bundle b) {}
+                  public void onBeginningOfSpeech() {}
+                  public void onRmsChanged(float v) {}
+                  public void onBufferReceived(byte[] b) {}
+                  public void onEndOfSpeech() {}
+                  public void onEvent(int t, android.os.Bundle b) {}
+                });
+                Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "bn-BD");
+                i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+                pen.startListening(i);
+              }
+
               @JavascriptInterface public void listenOffline() {
                 runOnUiThread(() -> { if (talking) stopEar(""); else { talking = true; Voz.stop(tts); hear(); } });
               }
@@ -427,6 +486,7 @@ jobs:
             }
             @Override public void onBackPressed() { web.evaluateJavascript("window.rsBack?rsBack():false", r -> { if (!"true".equals(r)) moveTaskToBack(true); }); }
 
+            Uri shot;
             android.app.Dialog gate;
             int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
             android.graphics.drawable.GradientDrawable box(int fill, int line) {
@@ -496,6 +556,7 @@ jobs:
                 }
                 return;
               }
+              if (req == 8) { if (files != null) files.onReceiveValue(res == RESULT_OK ? new Uri[]{shot} : null); files = null; return; }
               if (req == 7) { if (res == RESULT_OK) token(false); else js("rsToken('','অনুমতি দেওয়া হয়নি')"); return; }
               if (req == 4 && res == RESULT_OK && data != null)
                 launch(new Intent(this, KeepService.class).setAction("share").putExtra("code", res).putExtra("data", data));
