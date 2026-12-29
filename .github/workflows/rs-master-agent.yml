@@ -8,6 +8,7 @@ on:
         type: string
 permissions:
   contents: write
+  pages: write
 jobs:
   master-agent:
     runs-on: ubuntu-latest
@@ -18,68 +19,85 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Create AI patch
+      - name: AI update
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           OWNER_PROMPT: ${{ inputs.prompt }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           python - <<'PY'
-          import os, json, urllib.request, urllib.error, subprocess, sys
+          import os, re, json, subprocess, urllib.request, urllib.error
           key=os.environ.get('GEMINI_API_KEY','').strip()
-          if not key:
-              raise SystemExit('Repository Secret GEMINI_API_KEY is missing.')
+          if not key: raise SystemExit('Repository Secret GEMINI_API_KEY is missing.')
           prompt=os.environ['OWNER_PROMPT']
-          # Restrict context to source files; never expose secrets or workflow definitions.
-          allowed=[]
-          for root,dirs,files in os.walk('.'):
-              dirs[:]=[d for d in dirs if d not in {'.git','node_modules','apk','adm'}]
-              for name in files:
-                  path=os.path.join(root,name)
-                  if path.startswith('./.github/') or any(x in path.lower() for x in ['keystore','secret','token']): continue
-                  if name.endswith(('.html','.js','.css','.json','.md','.txt')):
-                      try:
-                          data=open(path,encoding='utf-8').read()
-                          if len(data)<50000: allowed.append((path,data))
-                      except Exception: pass
-          context='\n\n'.join('### '+p+'\n'+v for p,v in allowed[:35])[:90000]
-          system='You are the maintenance agent for RS AI. Return ONLY a unified diff that can be applied by git apply. Modify only existing HTML/CSS/JS files unless a new source file is essential. Never edit .github workflows, package/dependency files, secrets, keys, signing files, or authentication controls. Preserve existing features. Do not claim actions you did not perform. If request is unsafe or unclear, return exactly: NO_PATCH: followed by a concise reason. Keep changes minimal.'
-          body={'contents':[{'role':'user','parts':[{'text':system+'\n\nOWNER REQUEST:\n'+prompt+'\n\nCURRENT SOURCE:\n'+context+'\n\nReturn a valid unified diff with a/ and b/ paths.'}]}], 'generationConfig':{'temperature':0.2,'maxOutputTokens':12000}}
+          EXT=('.html','.js','.css','.json','.md','.txt')
+          blobs=[]
+          def hide(m):
+              blobs.append(m.group(0)); return '__B64_%d__'%(len(blobs)-1)
+          def show(t):
+              return re.sub(r'__B64_(\d+)__',lambda m:blobs[int(m.group(1))],t)
+          files={}
+          for root,dirs,names in os.walk('.'):
+              dirs[:]=[d for d in dirs if d not in {'.git','.github','node_modules','apk','adm'}]
+              for n in names:
+                  p=os.path.join(root,n)[2:]
+                  if not n.endswith(EXT) or any(x in p.lower() for x in ['keystore','secret','token','package-lock']): continue
+                  try: data=open(p,encoding='utf-8',newline='').read()
+                  except Exception: continue
+                  files[p]=re.sub(r'data:[\w/+.-]+;base64,[A-Za-z0-9+/=]{200,}',hide,data.replace('\r\n','\n'))
+          order=sorted(files,key=lambda p:(p not in prompt, p!='index.html', len(files[p])))
+          context=''; shown=set()
+          for p in order:
+              part='### FILE: '+p+'\n'+files[p]+'\n\n'
+              if len(context)+len(part)<=450000: context+=part; shown.add(p)
+          print('Files sent to AI:',', '.join(sorted(shown)))
+          system=('You are the maintenance agent for RS AI. Reply with JSON only: {"edits":[{"path":"","find":"","replace":""}],"reason":""}. '
+           'find must be copied exactly from the file and occur only once. replace is the new text for it. '
+           'To add text at the top of a file, or to create a new file, use an empty find. Keep edits minimal and preserve all features. '
+           'Keep __B64_n__ placeholders unchanged. Only edit .html, .js and .css files. Never edit rs-owner-master.js, login, keys or workflows. '
+           'If the request is unsafe or unclear, return empty edits and explain in reason.')
+          body={'contents':[{'role':'user','parts':[{'text':system+'\n\nOWNER REQUEST:\n'+prompt+'\n\nSOURCE:\n'+context}]}],
+                'generationConfig':{'temperature':0.2,'maxOutputTokens':32000,'responseMimeType':'application/json'}}
           result=None
           for model in ['gemini-3.5-flash','gemini-3.6-flash']:
-              req=urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent?key='+key,data=json.dumps(body).encode(),headers={'Content-Type':'application/json'},method='POST')
+              req=urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent?key='+key,
+                  data=json.dumps(body).encode(),headers={'Content-Type':'application/json'},method='POST')
               try:
-                  with urllib.request.urlopen(req,timeout=180) as r: result=json.loads(r.read())
+                  with urllib.request.urlopen(req,timeout=240) as r: result=json.loads(r.read())
                   break
               except urllib.error.HTTPError as e:
                   print('Gemini',model,'HTTP',e.code,e.read().decode(errors='replace')[:800])
-                  if e.code!=404: break
-          if result is None:
-              raise SystemExit('Gemini request failed. See the message above.')
-          text=result['candidates'][0]['content']['parts'][0]['text'].strip()
-          if text.startswith('NO_PATCH:'): open('MASTER-RESULT.txt','w').write(text); raise SystemExit(text)
-          if text.startswith('```'):
-              text=text.split('\n',1)[1].rsplit('```',1)[0].strip()
-          if not text.startswith('diff --git '):
-              raise SystemExit('AI did not return a valid unified diff. No files changed.')
-          open('/tmp/rs-master.patch','w').write(text+'\n')
+          if result is None: raise SystemExit('Gemini request failed. See the message above.')
+          try:
+              cand=result['candidates'][0]
+              text=''.join(x.get('text','') for x in cand['content']['parts'] if not x.get('thought'))
+              answer=json.loads(text[text.index('{'):text.rindex('}')+1])
+          except Exception:
+              print(json.dumps(result)[:1500]); raise SystemExit('Could not read the AI answer. No files changed.')
+          edits=answer.get('edits') or []
+          if not edits: raise SystemExit('No change: '+str(answer.get('reason','')))
+          new={}
+          for e in edits:
+              p=os.path.normpath(str(e['path'])); find=e.get('find',''); rep=e.get('replace','')
+              if p.startswith(('.','/')) or not p.endswith(('.html','.js','.css')) or p=='rs-owner-master.js':
+                  raise SystemExit('Blocked file: '+p)
+              if os.path.exists(p) and p not in shown: raise SystemExit('AI did not see this file: '+p)
+              cur=new.get(p,files.get(p,''))
+              if not find: cur=rep+('\n' if cur and not rep.endswith('\n') else '')+cur
+              elif cur.count(find)==1: cur=cur.replace(find,rep)
+              else: raise SystemExit('Edit did not match exactly once in '+p+'. No files changed.')
+              new[p]=cur
+          for p,t in new.items():
+              os.makedirs(os.path.dirname(p) or '.',exist_ok=True)
+              open(p,'w',encoding='utf-8').write(show(t))
+              if p.endswith('.js') and subprocess.run(['node','--check',p]).returncode:
+                  raise SystemExit('JavaScript error in '+p+'. Nothing was saved.')
+              subprocess.run(['git','add','--',p],check=True)
+          print('Changed:',', '.join(new))
           PY
-          git apply --recount --check /tmp/rs-master.patch
-          git apply --recount /tmp/rs-master.patch
-          git diff --check
-          git status --short
+          if git diff --cached --quiet; then echo 'No source changes generated.'; exit 1; fi
           git config user.name 'RS AI Master Agent'
           git config user.email 'actions@users.noreply.github.com'
-          git add -- '*.html' '*.js' '*.css'
-          if git diff --cached --quiet; then echo 'No source changes generated.'; exit 1; fi
           git commit -m 'RS AI: owner-requested update'
           git push
-      - name: Upload result note
-        if: always()
-        run: |
-          printf 'RS AI Master Agent run: %s\nCommit: %s\n' "$GITHUB_RUN_ID" "$(git rev-parse --short HEAD 2>/dev/null || echo unavailable)" > MASTER-RESULT.txt
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: rs-ai-master-result
-          path: MASTER-RESULT.txt
-          if-no-files-found: ignore
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" || echo 'Pages rebuild was not started.'
