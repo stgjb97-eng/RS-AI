@@ -1,3 +1,4 @@
+/* test */
 *{box-sizing:border-box} :root{color-scheme:dark;--bg:#080b19;--panel:#10162a;--line:#202b49;--cyan:#15d9ff;--purple:#b72cff;--muted:#9aa8c8}
 body{margin:0;background:radial-gradient(ellipse at 75% 5%,#20103c 0,transparent 35%),var(--bg);color:#f4f7ff;font-family:Inter,system-ui,"Noto Sans Bengali",sans-serif}
 .app-shell{min-height:100vh;display:flex}.sidebar{width:265px;background:#090e20;border-right:1px solid var(--line);padding:18px;display:flex;flex-direction:column;flex-shrink:0}
