@@ -510,6 +510,7 @@ $('osave').onclick=async()=>{const k=$('okey').value.trim(),say=t=>$('omsg').tex
  say(k?'✅ Key সেভ হয়েছে।':'Key মুছে ফেলা হয়েছে।');store('okey',k);store('ouse',$('ouse').checked);store('omod',$('omod').value);store('oimg',$('oimg').value)};
 async function api(path,body){const r=await fetch('https://api.openai.com/v1/'+path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+load('okey','')},body:JSON.stringify(body)}),j=await r.json();if(!r.ok)throw Error(j.error?.message||r.status);return j}
 const isImg=t=>/^\/img/.test(t)||(/(ছবি|ইমেজ|লোগো|থাম্ব|পোস্টার|ব্যানার|image|photo|logo|thumb|poster|banner|picture)/i.test(t)&&/(বানা|বানি|তৈরি|তৈরী|আঁক|এঁকে|generate|create|make|draw|banao|baniye)/i.test(t));
+const isThumb=t=>/(থাম্ব|thumb|thambel|পোস্টার|poster|লোগো|logo)/i.test(t)&&/(দাও|দিবা|দিবেন|দেন|dao|diba)/i.test(t)&&!window.isCode?.(t);
 const old=$('send').onclick;let busy=false;
 const OA=()=>load('omod','gpt-6-luna'),outText=j=>j.output.flatMap(o=>o.content||[]).map(c=>c.text||'').join('');
 const past=()=>hist.slice(-12).map(x=>({role:x.role==='user'?'user':'assistant',content:String(x.content||' ')}));
@@ -532,8 +533,8 @@ async function route(t,a){const j=await api('responses',{model:OA(),instructions
 async function makeImage(r,a){if(!a||!a.mimeType.startsWith('image/'))return api('images/generations',{model:load('oimg','gpt-image-2.6-sunburst'),prompt:r.prompt,size:r.size});
  const f=new FormData();f.append('model',load('oimg','gpt-image-2.6-sunburst'));f.append('prompt',r.prompt);f.append('size',r.size);f.append('image',new Blob([Uint8Array.from(atob(a.data),c=>c.charCodeAt(0))],{type:a.mimeType}),'photo.'+a.mimeType.split('/')[1]);
  const x=await fetch('https://api.openai.com/v1/images/edits',{method:'POST',headers:{Authorization:'Bearer '+load('okey','')},body:f}),j=await x.json();if(!x.ok)throw Error(j.error?.message||x.status);return j}
-async function go2(e){const t=$('q').value.trim(),key=load('okey',''),a=pend,pic=isImg(t);
- if(t&&!key&&pic&&!a&&!msgAsk(t)){$('q').value='';go('chat');document.body.classList.remove('home');bubble(t,true);const n=bubble('ভালো ছবি বানাতে ChatGPT API Key লাগবে। key সেভ করে আবার বলুন।'),k=document.createElement('button');k.textContent='🔑 ChatGPT Key দিন';k.style.cssText='display:block;margin-top:8px';k.onclick=()=>b.onclick();n.append(k);n.scrollIntoView();return}
+async function go2(e){const t=$('q').value.trim(),key=load('okey',''),a=pend,pic=isImg(t)||isThumb(t);
+ if(t&&!key&&pic&&!msgAsk(t)){$('q').value='';go('chat');document.body.classList.remove('home');bubble(t,true);const n=bubble('ছবি বানাতে OpenAI API Key লাগবে (ChatGPT অ্যাপে লগইন করা আর API Key এক জিনিস না)। key সেভ করে আবার পাঠান।'),k=document.createElement('button');k.textContent='🔑 ChatGPT Key দিন';k.style.cssText='display:block;margin-top:8px';k.onclick=()=>b.onclick();n.append(k);n.scrollIntoView();return}
  if(!t||!key||msgAsk(t)||(!a&&window.command_ok?.(t))||a?.mimeType.startsWith('audio/'))return old(e);
  if(busy)return;busy=true;let r;
  try{r=await route(t,a)}catch(x){r={type:pic?'image':'chat',prompt:t,size:'1024x1024',code:window.isCode?.(t)}}
@@ -712,7 +713,8 @@ body:not(.home) header img{margin-left:0}
 #pv{position:fixed;inset:0;z-index:12;background:#fff;display:none;flex-direction:column}#pv.on{display:flex}
 #pv button{border-radius:0;background:#171a24}#pv iframe{flex:1;border:0;width:100%}
 </style>
-<div id="plus"><button data-p="img">🖼️ ছবি আপলোড</button><button data-p="file" data-v="1">🎬 ভিডিও আপলোড</button><button data-p="file">📄 ফাইল আপলোড</button></div>
+<div id="plus"><button data-p="cam">📷 Camera</button><button data-p="img">🖼️ Photos</button><button data-p="file">📎 Files</button></div>
+<input type="file" id="cam" accept="image/*" capture="environment" hidden>
 <div id="pv"><button id="pvx">✕ প্রিভিউ বন্ধ</button><iframe sandbox="allow-scripts" title="প্রিভিউ"></iframe></div>
 <input type="file" id="file" hidden>
 <script>
@@ -749,7 +751,7 @@ function take(input){const f=input.files[0];input.value='';if(!f)return;
  if(TEXT.test(f.name)||/^text\//.test(type)||type==='application/json')type='text/plain';
  else if(!/^(image|audio|video)\/|^application\/pdf$/.test(type))return alert('এই ধরনের ফাইল পড়তে পারি না। ছবি, PDF, অডিও, ভিডিও বা লেখা/কোড ফাইল দিন।');
  const r=new FileReader();r.onload=()=>attach(type,r.result.split(',')[1],f.name);r.readAsDataURL(f)}
-$('img').onchange=()=>take($('img'));$('file').onchange=()=>take($('file'));
+$('cam').onchange=()=>take($('cam'));$('img').onchange=()=>take($('img'));$('file').onchange=()=>take($('file'));
 $('scan').onclick=()=>$('img').click();
 new MutationObserver(()=>{if(!pend)chip.classList.remove('on')}).observe($('log'),{childList:true});
 
@@ -1195,6 +1197,53 @@ $('q').onkeydown=null;
 <style>
 /* ☰ কোণায়, নিচের মেনু ওপরে */
 body>header{order:-2;margin:4px 0 0!important;padding:8px 6px!important;border:0!important;background:transparent!important;box-shadow:none!important}
-body nav{order:-1;margin:2px 10px 6px!important}
 </style>
+<style>
+body:has(#chat.on):not(.home),body:has(#set.on){background:#000!important}
+body:has(#chat.on):not(.home) #chat,body #set{background:#000!important}
+body #bar,body #plus{background:#111!important;border:1px solid #2e2e2e!important}
+body:not(.home) #log .m:not(.me){background:#111!important;border-color:#2a2a2a!important}
+body #bar #send,body #dict .up{background:#2563eb!important;color:#fff!important}
+body #set .card,body #set .card label,body #set .card button,body #set input,body #set select,body #set textarea{background:#111!important;border-color:#2a2a2a!important;box-shadow:none!important}
+#dict{display:none;grid-column:1/-1;align-items:center;gap:10px}
+body.dict #dict{display:flex}
+body.dict #bar #att,body.dict #bar #mini,body.dict #bar #send{display:none!important}
+body #dict button{width:42px;height:42px;padding:0;border:0;border-radius:50%;background:#2a2a2a;color:#fff;font-size:18px;flex:none}
+#dict .wave{flex:1;display:flex;align-items:center;justify-content:center;gap:3px;height:32px;overflow:hidden}
+#dict .wave i{width:3px;height:8px;border-radius:2px;background:#ddd;animation:wv .6s ease-in-out infinite alternate}
+@keyframes wv{to{height:28px}}
+#chip img{height:72px;border-radius:12px;margin-right:8px;vertical-align:middle}
+</style>
+<script>
+/* মাইকে বলা কথা সাথে সাথে বক্সে লেখা হয় */
+(()=>{
+const A=window.Android,S=window.SpeechRecognition||window.webkitSpeechRecognition,q=$('q'),mini=$('mini'),bar=$('bar');
+const d=document.createElement('div');d.id='dict';
+d.innerHTML='<button class="x" aria-label="বাতিল">✕</button><div class="wave">'+Array.from({length:24},(_,i)=>'<i style="animation-delay:-'+(i*7%10)/10+'s"></i>').join('')+'</div><button class="st" aria-label="থামান">■</button><button class="up" aria-label="পাঠান">↑</button>';
+bar.append(d);
+let before='',base='',rec=null,on=false;
+const join=(a,b)=>(a+' '+b).trim();
+const stop=()=>{on=false;document.body.classList.remove('dict');A?.dictateStop?.();rec?.abort();rec=null};
+window.rsDict=(k,v)=>{if(!on)return;
+ if(k==='part')q.value=join(base,v);
+ else if(k==='final'){base=join(base,v);q.value=base}
+ else{stop();$('st').textContent=v}};
+const old=mini.onclick;
+mini.onclick=e=>{
+ if(q.readOnly)return q.click();
+ if(!A?.dictate&&!S)return old(e);
+ window.rsStop?.();q.blur();before=base=q.value.trim();on=true;document.body.classList.add('dict');
+ if(A?.dictate)return A.dictate();
+ rec=new S();rec.lang='bn-BD';rec.continuous=true;rec.interimResults=true;
+ rec.onresult=ev=>{q.value=join(base,Array.from(ev.results,r=>r[0].transcript).join(''))};
+ rec.onerror=()=>rsDict('err','ভয়েস ধরা যায়নি। আবার চাপুন।');rec.onend=()=>{if(on)stop()};rec.start()};
+d.querySelector('.x').onclick=()=>{stop();q.value=before};
+d.querySelector('.st').onclick=stop;
+d.querySelector('.up').onclick=()=>{stop();$('send').click()};
+/* যুক্ত করা ছবির ছোট প্রিভিউ */
+const chip=$('chip');if(chip)new MutationObserver(()=>{chip.querySelector('img')?.remove();
+ if(chip.classList.contains('on')&&pend?.mimeType.startsWith('image/')){const i=new Image();i.src='data:'+pend.mimeType+';base64,'+pend.data;chip.prepend(i)}
+}).observe(chip,{attributes:true,subtree:true,childList:false,characterData:true,attributeFilter:['class']});
+})();
+</script>
 </body></html>
