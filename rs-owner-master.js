@@ -1,6 +1,6 @@
 (()=>{
 'use strict';
-const OWNER='stgjb97-eng', REPO='RS-AI-PERSONAL', API='https://api.github.com';
+const OWNER='stgjb97-eng', REPO='RS-AI', API='https://api.github.com';
 const $=id=>document.getElementById(id);let token='',owner='';
 const gate=$('rsOwnerGate'),status=$('rsOwnerStatus');
 function say(t){status.textContent=t}
