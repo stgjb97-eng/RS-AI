@@ -258,6 +258,11 @@ jobs:
                 }
                 return getSharedPreferences("rs_inbox", 0).getString("new", "");
               }
+              @JavascriptInterface public String sendReply(String who, String text) { return RsNotify.sendTo(MainActivity.this, who, text); }
+              @JavascriptInterface public void setStatus(String s) {
+                getSharedPreferences("rs_set", 0).edit().putString("status", s).apply();
+                if (!s.isEmpty()) flag("reply", true);
+              }
               @JavascriptInterface public boolean getRead() { return getSharedPreferences("rs_set", 0).getBoolean("read", false); }
               @JavascriptInterface public void setRead(boolean on) { flag("read", on); if (!on) Voz.stop(tts); }
               @JavascriptInterface public boolean getReply() { return getSharedPreferences("rs_set", 0).getBoolean("reply", false); }
@@ -697,6 +702,38 @@ jobs:
             static final String MAIL = "com.google.android.gm";
             static final List<String> CHAT = Arrays.asList("com.whatsapp", "com.whatsapp.w4b", "com.facebook.orca", "org.telegram.messenger", "com.google.android.apps.messaging", "com.samsung.android.messaging", "com.imo.android.imoim");
             static final String REPLY = "হ্যালো, আমি স্যারের অ্যাসিস্ট্যান্ট। স্যার এখন উত্তর দিতে পারছেন না। কিছু বলার থাকলে আমাকে বলুন, আমি স্যারকে জানিয়ে দেব।";
+            static final java.util.Map<String, Notification.Action> ACTS = new java.util.LinkedHashMap<>();
+
+            static String sendTo(Context c, String who, String text) {
+              String want = who.trim().toLowerCase();
+              if (want.isEmpty() || text.trim().isEmpty()) return "Name and message are both needed";
+              java.util.List<String> hits = new java.util.ArrayList<>();
+              for (String k : ACTS.keySet()) if (k.substring(k.indexOf('|') + 1).toLowerCase().contains(want)) hits.add(k);
+              if (hits.isEmpty()) return "Not sent. Background sending only works for someone whose message notification has arrived.";
+              if (hits.size() > 1) return "Not sent. Several chats match, ask which one: " + hits;
+              Notification.Action a = ACTS.get(hits.get(0));
+              Intent i = new Intent();
+              Bundle b = new Bundle();
+              for (RemoteInput ri : a.getRemoteInputs()) b.putCharSequence(ri.getResultKey(), text);
+              RemoteInput.addResultsToIntent(a.getRemoteInputs(), i, b);
+              try { a.actionIntent.send(c, 0, i); return "sent to " + hits.get(0); }
+              catch (PendingIntent.CanceledException e) { return "Not sent, that notification has expired"; }
+            }
+
+            String statusReply() {
+              String s = getSharedPreferences("rs_set", 0).getString("status", "");
+              int mode = ((android.media.AudioManager) getSystemService(AUDIO_SERVICE)).getMode();
+              if (mode == android.media.AudioManager.MODE_IN_CALL || mode == android.media.AudioManager.MODE_IN_COMMUNICATION) s = "call";
+              else if (s.isEmpty() && RsControl.self != null) {
+                try {
+                  android.view.accessibility.AccessibilityNodeInfo r = RsControl.self.getRootInActiveWindow();
+                  if (r != null && getPackageManager().getApplicationInfo(String.valueOf(r.getPackageName()), 0).category == android.content.pm.ApplicationInfo.CATEGORY_GAME) s = "game";
+                } catch (Exception ignored) {}
+              }
+              String now = s.equals("sleep") ? "স্যার এখন ঘুমিয়ে আছেন।" : s.equals("game") ? "স্যার এখন গেম খেলছেন।"
+                : s.equals("call") ? "স্যার এখন কলে কথা বলছেন।" : s.equals("busy") ? "স্যার এখন ব্যস্ত আছেন।" : "স্যার এখন উত্তর দিতে পারছেন না।";
+              return "আমি স্যারের অ্যাসিস্ট্যান্ট। " + now + " কিছু বলার থাকলে লিখে রাখুন, স্যারকে জানিয়ে দেব।";
+            }
             final Handler h = new Handler(Looper.getMainLooper());
             final Map<String, Runnable> pending = new HashMap<>();
             final Map<String, Long> replied = new HashMap<>();
@@ -731,6 +768,9 @@ jobs:
               String log = p.getString("new", "") + line + "\n";
               SharedPreferences set = getSharedPreferences("rs_set", 0);
               p.edit().putString("new", log.substring(Math.max(0, log.length() - 2000))).apply();
+              if (!mail && x.actions != null) for (Notification.Action a : x.actions) {
+                if (a.getRemoteInputs() != null && a.getRemoteInputs().length > 0) { ACTS.put(pkg + "|" + name, a); break; }
+              }
 
               if (!set.getBoolean("reply", false) || mail || x.extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION) || x.actions == null) return;
               String id = pkg + "|" + who;
@@ -744,7 +784,7 @@ jobs:
                   if (!getSharedPreferences("rs_set", 0).getBoolean("reply", false)) return;
                   Intent i = new Intent();
                   Bundle b = new Bundle();
-                  for (RemoteInput ri : in) b.putCharSequence(ri.getResultKey(), REPLY);
+                  for (RemoteInput ri : in) b.putCharSequence(ri.getResultKey(), statusReply());
                   RemoteInput.addResultsToIntent(in, i, b);
                   try { a.actionIntent.send(this, 0, i); replied.put(id, System.currentTimeMillis()); } catch (PendingIntent.CanceledException e) {}
                 };
@@ -899,6 +939,14 @@ jobs:
               dispatchGesture(new GestureDescription.Builder().addStroke(new GestureDescription.StrokeDescription(p, 0, ms)).build(), null, null);
             }
 
+            AccessibilityNodeInfo sendButton(AccessibilityNodeInfo n) {
+              if (n == null) return null;
+              String d = String.valueOf(n.getContentDescription()).trim().toLowerCase(), t = String.valueOf(n.getText()).trim().toLowerCase();
+              String re = "send|send message|send sms|পাঠান|পাঠাও|সেন্ড";
+              if (n.isVisibleToUser() && !n.isEditable() && (d.matches(re) || t.matches(re))) return n;
+              for (int i = 0; i < n.getChildCount(); i++) { AccessibilityNodeInfo r = sendButton(n.getChild(i)); if (r != null) return r; }
+              return null;
+            }
             AccessibilityNodeInfo find(AccessibilityNodeInfo n, String want) {
               if (n == null) return null;
               String s = (String.valueOf(n.getText()) + " " + String.valueOf(n.getContentDescription())).toLowerCase();
@@ -965,6 +1013,14 @@ jobs:
                 if (x < 0 || yy < 0 || x >= sw || yy >= sh) return "That point is outside the screen";
                 swipe(x, yy, x, yy, 60);
                 return "tapped";
+              }
+              if (cmd.equals("send")) {
+                AccessibilityNodeInfo s = sendButton(root);
+                if (s == null) return "No send button visible. Type the message first.";
+                if (!ok) return "CONFIRM";
+                Rect q = new Rect(); s.getBoundsInScreen(q);
+                swipe(q.centerX(), q.centerY(), q.centerX(), q.centerY(), 60);
+                return "tapped send";
               }
               if (cmd.equals("back")) { performGlobalAction(GLOBAL_ACTION_BACK); return "done"; }
               if (cmd.equals("scroll")) {
