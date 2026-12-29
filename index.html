@@ -1210,7 +1210,7 @@ body #set .card,body #set .card label,body #set .card button,body #set input,bod
 body.dict #dict{display:flex}
 body.dict #bar #att,body.dict #bar #mini,body.dict #bar #send{display:none!important}
 body #dict button{width:42px;height:42px;padding:0;border:0;border-radius:50%;background:#2a2a2a;color:#fff;font-size:18px;flex:none}
-#dict .wave{flex:1;display:flex;align-items:center;justify-content:center;gap:3px;height:32px;overflow:hidden}
+#dict .wave{flex:1;min-width:0;display:flex;align-items:center;justify-content:flex-end;gap:2px;height:32px;overflow:hidden}
 #dict .wave i{width:3px;height:8px;border-radius:2px;background:#ddd;animation:wv .6s ease-in-out infinite alternate}
 @keyframes wv{to{height:28px}}
 #chip img{height:72px;border-radius:12px;margin-right:8px;vertical-align:middle}
@@ -1220,29 +1220,55 @@ body #dict button{width:42px;height:42px;padding:0;border:0;border-radius:50%;ba
 (()=>{
 const A=window.Android,S=window.SpeechRecognition||window.webkitSpeechRecognition,q=$('q'),mini=$('mini'),bar=$('bar');
 const d=document.createElement('div');d.id='dict';
-d.innerHTML='<button class="x" aria-label="বাতিল">✕</button><div class="wave">'+Array.from({length:24},(_,i)=>'<i style="animation-delay:-'+(i*7%10)/10+'s"></i>').join('')+'</div><button class="st" aria-label="থামান">■</button><button class="up" aria-label="পাঠান">↑</button>';
+d.innerHTML='<button class="x" aria-label="বাতিল">✕</button><div class="wave">'+'<i></i>'.repeat(60)+'</div><button class="st" aria-label="থামান">■</button><button class="up" aria-label="পাঠান">↑</button>';
 bar.append(d);
-let before='',base='',rec=null,on=false;
-const join=(a,b)=>(a+' '+b).trim();
-const level=v=>{const w=d.querySelectorAll('.wave i');for(let i=0;i<w.length-1;i++)w[i].style.height=w[i+1].style.height;w[w.length-1].style.height=Math.round(3+Math.max(0,Math.min(1,v/10))*29)+'px'};
-const stop=()=>{d.querySelectorAll('.wave i').forEach(i=>i.style.height='');on=false;document.body.classList.remove('dict');A?.dictateStop?.();rec?.abort();rec=null};
-window.rsDict=(k,v)=>{if(!on)return;
- if(k==='rms')return level(+v);
- if(k==='part')q.value=join(base,v);
- else if(k==='final'){base=join(base,v);q.value=base}
- else{stop();$('st').textContent=v}};
-const old=mini.onclick;
-mini.onclick=e=>{
+let before='',rec=null,stream=null,ac=null,raf=0,run=0,busyW=false,cap=0;
+const wave=d.querySelector('.wave'),bars=()=>wave.querySelectorAll('i'),note=t=>{$('st').textContent=t};
+/* মাইক বন্ধ করে সব পরিষ্কার করে (কোনো শব্দ হয় না) */
+const free=()=>{cancelAnimationFrame(raf);clearTimeout(cap);stream?.getTracks().forEach(t=>t.stop());ac?.close();stream=ac=rec=null};
+const close=()=>{run++;free();busyW=false;d.classList.remove('wait');document.body.classList.remove('dict');bars().forEach(i=>i.style.height='')};
+/* আওয়াজ যত জোরে, দাগ তত লম্বা; ডান থেকে বামে সরে যায় */
+const meter=an=>{const buf=new Float32Array(an.fftSize);let last=0,sm=0,peak=0;
+ const tick=t=>{raf=requestAnimationFrame(tick);an.getFloatTimeDomainData(buf);
+  peak=Math.max(peak,Math.sqrt(buf.reduce((s,x)=>s+x*x,0)/buf.length));
+  if(t-last<60)return;last=t;
+  const v=Math.min(1,Math.pow(Math.max(0,peak-.006)*6,.7));peak=0;sm=v>sm?v:sm*.35+v*.65;
+  const w=bars();for(let i=0;i<w.length-1;i++)w[i].style.height=w[i+1].style.height;w[w.length-1].style.height=(3+sm*29).toFixed(1)+'px'};
+ raf=requestAnimationFrame(tick)};
+const start=async()=>{
+ window.rsStop?.();q.blur();before=q.value.trim();note('');document.body.classList.add('dict');const me=++run;
+ try{const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+  if(me!==run)return s.getTracks().forEach(t=>t.stop());
+  stream=s;ac=new AudioContext();await ac.resume();const an=ac.createAnalyser();an.fftSize=1024;ac.createMediaStreamSource(s).connect(an);
+  const parts=[];rec=new MediaRecorder(s);rec.ondataavailable=e=>parts.push(e.data);rec.parts=parts;rec.start();meter(an);
+  cap=setTimeout(()=>finish(false),180000)}
+ catch(e){if(me===run){close();note('মাইক চালু হয়নি। অনুমতি দিন।')}}};
+/* রেকর্ড থামিয়ে Gemini দিয়ে লেখা বানায় */
+const finish=async send=>{
+ if(busyW||!rec)return;busyW=true;d.classList.add('wait');const me=run,r=rec,parts=r.parts;clearTimeout(cap);
+ await new Promise(ok=>{r.onstop=ok;r.stop()});if(me!==run)return;free();
+ try{const data=await wav(new Blob(parts,{type:r.mimeType}));
+  const x=await fetch(API+'models/gemini-flash-lite-latest:generateContent',{method:'POST',signal:AbortSignal.timeout(60000),headers:{'Content-Type':'application/json','x-goog-api-key':gkey},body:JSON.stringify({contents:[{parts:[{text:'Transcribe this audio exactly in the language spoken (Bengali in Bengali script). Reply with the words only. If there is no speech, reply with nothing.'},{inlineData:{mimeType:'audio/wav',data}}]}]})});
+  if(!x.ok)throw Error(x.status);
+  const t=((await x.json()).candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('').trim();
+  if(me!==run)return;close();
+  if(!t)return note('কথা শোনা যায়নি, আবার বলুন');
+  q.value=(before+' '+t).trim();q.dispatchEvent(new Event('input',{bubbles:true}));if(send)$('send').click()}
+ catch(e){if(me===run){close();note('ভয়েস লেখা গেল না ('+e.message+')')}}};
+const wav=async blob=>{
+ const c=new AudioContext({sampleRate:16000}),a=(await c.decodeAudioData(await blob.arrayBuffer())).getChannelData(0);c.close();
+ const v=new DataView(new ArrayBuffer(44+a.length*2)),w=(o,s)=>[...s].forEach((ch,i)=>v.setUint8(o+i,ch.charCodeAt(0)));
+ w(0,'RIFF');v.setUint32(4,36+a.length*2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,16000,true);v.setUint32(28,32000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,a.length*2,true);
+ a.forEach((s,i)=>v.setInt16(44+i*2,Math.max(-1,Math.min(1,s))*32767,true));
+ return new Promise(ok=>{const f=new FileReader();f.onload=()=>ok(f.result.split(',')[1]);f.readAsDataURL(new Blob([v]))})};
+mini.onclick=()=>{
  if(q.readOnly)return q.click();
- if(!A?.dictate&&!S)return old(e);
- window.rsStop?.();q.blur();before=base=q.value.trim();on=true;document.body.classList.add('dict');
- if(A?.dictate)return A.dictate();
- rec=new S();rec.lang='bn-BD';rec.continuous=true;rec.interimResults=true;
- rec.onresult=ev=>{q.value=join(base,Array.from(ev.results,r=>r[0].transcript).join(''))};
- rec.onerror=()=>rsDict('err','ভয়েস ধরা যায়নি। আবার চাপুন।');rec.onend=()=>{if(on)stop()};rec.start()};
-d.querySelector('.x').onclick=()=>{stop();q.value=before};
-d.querySelector('.st').onclick=stop;
-d.querySelector('.up').onclick=()=>{stop();$('send').click()};
+ if(!gkey){$('key').classList.add('on');return}
+ start()};
+d.querySelector('.x').onclick=()=>{close();q.value=before};
+d.querySelector('.st').onclick=()=>finish(false);
+d.querySelector('.up').onclick=()=>finish(true);
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&document.body.classList.contains('dict'))close()});
 /* যুক্ত করা ছবির ছোট প্রিভিউ */
 const chip=$('chip');if(chip)new MutationObserver(()=>{chip.querySelector('img,video')?.remove();
  if(chip.classList.contains('on')&&pend?.mimeType.startsWith('video/')){const v=document.createElement('video');v.muted=true;v.src='data:'+pend.mimeType+';base64,'+pend.data+'#t=0.1';chip.prepend(v)}
@@ -1260,7 +1286,10 @@ body #bar #chip.on{display:flex;align-items:center;gap:8px}
 #chip:has(img,video) span{display:none}
 #chip:has(img,video) button{position:absolute;left:70px;top:4px;width:24px;height:24px;padding:0;border:0;border-radius:50%;background:#000c;color:#fff}
 #log .sent{display:block;max-width:180px;border-radius:14px;margin-bottom:8px}
-#dict .wave i{animation:none!important;height:3px;transition:height .1s}
+#dict .wave i{animation:none!important;flex:none;width:2.5px;height:3px;transition:height .08s linear}
+body.dict #bar #q{display:none}
+#dict.wait .wave{opacity:.35;animation:pulse .7s ease-in-out infinite alternate}
+#dict.wait .st,#dict.wait .up{opacity:.4;pointer-events:none}
 /* ছবি বানানোর অ্যানিমেশন */
 .draw small{display:block;color:#aaa;margin-bottom:8px}
 .draw .dots{width:240px;max-width:100%;aspect-ratio:1;position:relative;border-radius:16px;background:radial-gradient(#3b82f6 1.6px,transparent 2px) 0 0/14px 14px;animation:pulse 1.4s ease-in-out infinite alternate}
