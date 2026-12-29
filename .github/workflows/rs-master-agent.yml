@@ -24,7 +24,7 @@ jobs:
           OWNER_PROMPT: ${{ inputs.prompt }}
         run: |
           python - <<'PY'
-          import os, json, urllib.request, subprocess, sys
+          import os, json, urllib.request, urllib.error, subprocess, sys
           key=os.environ.get('GEMINI_API_KEY','').strip()
           if not key:
               raise SystemExit('Repository Secret GEMINI_API_KEY is missing.')
@@ -44,8 +44,17 @@ jobs:
           context='\n\n'.join('### '+p+'\n'+v for p,v in allowed[:35])[:90000]
           system='You are the maintenance agent for RS AI. Return ONLY a unified diff that can be applied by git apply. Modify only existing HTML/CSS/JS files unless a new source file is essential. Never edit .github workflows, package/dependency files, secrets, keys, signing files, or authentication controls. Preserve existing features. Do not claim actions you did not perform. If request is unsafe or unclear, return exactly: NO_PATCH: followed by a concise reason. Keep changes minimal.'
           body={'contents':[{'role':'user','parts':[{'text':system+'\n\nOWNER REQUEST:\n'+prompt+'\n\nCURRENT SOURCE:\n'+context+'\n\nReturn a valid unified diff with a/ and b/ paths.'}]}], 'generationConfig':{'temperature':0.2,'maxOutputTokens':12000}}
-          req=urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key='+key,data=json.dumps(body).encode(),headers={'Content-Type':'application/json'},method='POST')
-          with urllib.request.urlopen(req,timeout=180) as r: result=json.loads(r.read())
+          result=None
+          for model in ['gemini-3.5-flash','gemini-3.6-flash']:
+              req=urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent?key='+key,data=json.dumps(body).encode(),headers={'Content-Type':'application/json'},method='POST')
+              try:
+                  with urllib.request.urlopen(req,timeout=180) as r: result=json.loads(r.read())
+                  break
+              except urllib.error.HTTPError as e:
+                  print('Gemini',model,'HTTP',e.code,e.read().decode(errors='replace')[:800])
+                  if e.code!=404: break
+          if result is None:
+              raise SystemExit('Gemini request failed. See the message above.')
           text=result['candidates'][0]['content']['parts'][0]['text'].strip()
           if text.startswith('NO_PATCH:'): open('MASTER-RESULT.txt','w').write(text); raise SystemExit(text)
           if text.startswith('```'):
@@ -54,8 +63,8 @@ jobs:
               raise SystemExit('AI did not return a valid unified diff. No files changed.')
           open('/tmp/rs-master.patch','w').write(text+'\n')
           PY
-          git apply --check /tmp/rs-master.patch
-          git apply /tmp/rs-master.patch
+          git apply --recount --check /tmp/rs-master.patch
+          git apply --recount /tmp/rs-master.patch
           git diff --check
           git status --short
           git config user.name 'RS AI Master Agent'
