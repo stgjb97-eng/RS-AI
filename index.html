@@ -511,20 +511,42 @@ $('osave').onclick=async()=>{const k=$('okey').value.trim(),say=t=>$('omsg').tex
 async function api(path,body){const r=await fetch('https://api.openai.com/v1/'+path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+load('okey','')},body:JSON.stringify(body)}),j=await r.json();if(!r.ok)throw Error(j.error?.message||r.status);return j}
 const isImg=t=>/^\/img/.test(t)||(/(ছবি|ইমেজ|লোগো|থাম্ব|পোস্টার|ব্যানার|image|photo|logo|thumb|poster|banner|picture)/i.test(t)&&/(বানা|বানি|তৈরি|তৈরী|আঁক|এঁকে|generate|create|make|draw|banao|baniye)/i.test(t));
 const old=$('send').onclick;let busy=false;
-let ask='';
-const bare=t=>t.replace(/আমাকে|আমার|একটা|একটি|সুন্দর|প্রফেশনাল|থাম্ব\S*|ছবি|ইমেজ|লোগো|পোস্টার|ব্যানার|বানা\S*|বানি\S*|তৈরি|তৈরী|করে|দাও|দেন|please|make|create|generate|a |an |professional|thumbnail|image|photo|logo|poster|banner|me/gi,'').replace(/[\s।.,!?]+/g,'');
-async function go2(e){let t=$('q').value.trim();
- if(t&&ask){t=ask+'। বিস্তারিত: '+t;ask='';$('q').value=t}
- else if(t&&isImg(t)&&!msgAsk(t)&&bare(t).length<3){ask=t;$('q').value='';go('chat');document.body.classList.remove('home');bubble(t,true);bubble('কী নিয়ে বানাব? বিষয়, ওপরে কী লেখা থাকবে, আর কোন রং বা স্টাইল চান, একসাথে লিখে দিন।');return}
- const key=load('okey',''),pic=isImg(t);
- if(t&&!key&&pic&&!msgAsk(t)&&!/📎/.test($('st').textContent)){$('q').value='';go('chat');document.body.classList.remove('home');bubble(t,true);const n=bubble('ভালো ছবি বানাতে ChatGPT API Key লাগবে। key সেভ করে আবার বলুন।'),k=document.createElement('button');k.textContent='🔑 ChatGPT Key দিন';k.style.cssText='display:block;margin-top:8px';k.onclick=()=>b.onclick();n.append(k);n.scrollIntoView();return}
-if(!t||!key||msgAsk(t)||!(pic||load('ouse',false))||/📎/.test($('st').textContent))return old(e);
- if(pic&&!window.rsVipActive?.())return window.rsNeed?.();
-  if(busy)return;busy=true;$('q').value='';go('chat');document.body.classList.remove('home');bubble(t,true);const d=bubble(pic?'ছবি বানাচ্ছি, ১-২ মিনিট লাগতে পারে…':'ভাবছি…');
- try{if(pic){const j=await api('images/generations',{model:load('oimg','gpt-image-2.6-sunburst'),prompt:t,size:/থাম্ব|thumb|ব্যানার|banner/i.test(t)?'1536x1024':'1024x1024'}),url='data:image/png;base64,'+j.data[0].b64_json,i=new Image(),a=document.createElement('a');i.src=url;a.href=url;a.download='rs-ai-'+Date.now()+'.png';a.textContent='⬇️ ছবি সেভ করুন';d.textContent='';d.classList.add('gen');d.append(i,a);
-   if(window.isCode?.(t)){const c=bubble('কোড লিখছি...'),j2=await api('responses',{model:load('omod','gpt-6-luna'),instructions:'পুরো, চালানো যায় এমন কোড ``` ব্লকে দাও।',input:t}),o=j2.output.flatMap(o=>o.content||[]).map(x=>x.text||'').join('');window.rich?rich(c,o):c.textContent=o}}
-  else{const j=await api('responses',{model:load('omod','gpt-6-luna'),instructions:'তোমার নাম RS AI।'+persona()+' তোমাকে বানিয়েছে আরাফাত ভাই ও আরমান ভাই। কোড বা অ্যাপ চাইলে পুরো, চালানো যায় এমন কোড ``` ব্লকে দাও। বাংলায় ছোট ও স্পষ্ট উত্তর দাও।'+(mems.length?' মনে রাখো: '+mems.join('; '):''),input:[...hist.slice(-12).map(x=>({role:x.role==='user'?'user':'assistant',content:String(x.content||' ')})),{role:'user',content:t}]});
-   const out=j.output.flatMap(o=>o.content||[]).map(c=>c.text||'').join('');window.rich?rich(d,out):d.textContent=out;hist.push({role:'user',content:t},{role:'assistant',content:out});hist=hist.slice(-200);store('hist',hist)}
+const OA=()=>load('omod','gpt-6-luna'),outText=j=>j.output.flatMap(o=>o.content||[]).map(c=>c.text||'').join('');
+const past=()=>hist.slice(-12).map(x=>({role:x.role==='user'?'user':'assistant',content:String(x.content||' ')}));
+/* ভিডিও থেকে কয়েকটা ফ্রেম নেয় */
+async function frames(a){const v=document.createElement('video');v.muted=true;v.preload='auto';
+ const wait=ev=>new Promise((ok,no)=>{v['on'+ev]=ok;v.onerror=()=>no(Error('ভিডিওটা খোলা যায়নি।'));setTimeout(()=>no(Error('ভিডিও পড়তে দেরি হচ্ছে।')),15000)});
+ let p=wait('loadeddata');v.src='data:'+a.mimeType+';base64,'+a.data;await p;
+ const c=document.createElement('canvas'),k=Math.min(1,768/(v.videoWidth||768)),out=[],len=isFinite(v.duration)?v.duration:1;c.width=(v.videoWidth||768)*k;c.height=(v.videoHeight||432)*k;
+ for(let i=0;i<4;i++){p=wait('seeked');v.currentTime=len*(i+.5)/4;await p;c.getContext('2d').drawImage(v,0,0,c.width,c.height);out.push({type:'input_image',image_url:c.toDataURL('image/jpeg',.8)})}
+ return out}
+async function parts(t,a){const p=[{type:'input_text',text:t}];if(!a)return p;const url='data:'+a.mimeType+';base64,'+a.data;
+ if(a.mimeType.startsWith('image/'))p.push({type:'input_image',image_url:url});
+ else if(a.mimeType.startsWith('video/'))p.push({type:'input_text',text:'নিচে ভিডিও থেকে নেওয়া ৪টি ফ্রেম (শব্দ নেই)।'},...await frames(a));
+ else if(a.mimeType==='application/pdf')p.push({type:'input_file',filename:'file.pdf',file_data:url});
+ else p.push({type:'input_text',text:new TextDecoder().decode(Uint8Array.from(atob(a.data),c=>c.charCodeAt(0)))});
+ return p}
+/* বানান ভুল বা অল্প কথা থেকেও ব্যবহারকারী কী চান তা বোঝে */
+async function route(t,a){const j=await api('responses',{model:OA(),instructions:'Users write Bangla, Banglish or English with typos. Work out what the latest message means, using the chat history. Reply with JSON only: {"type":"image"|"ask"|"chat","prompt":"","size":"1024x1024"|"1536x1024"|"1024x1536","code":false}. image: they want a picture, thumbnail, logo, poster or a photo edit; write prompt as a detailed professional design brief in English, keeping any on-image text exactly as they gave it; thumbnails and banners use 1536x1024; code is true only if they also ask for code. ask: they want an image but gave no subject at all; put one short Bangla question in prompt. chat: everything else, including requests for code only.',input:[...past(),{role:'user',content:t+(a?' [attached: '+a.mimeType+']':'')}]});
+ return JSON.parse(outText(j).match(/\{[\s\S]*\}/)[0])}
+async function makeImage(r,a){if(!a||!a.mimeType.startsWith('image/'))return api('images/generations',{model:load('oimg','gpt-image-2.6-sunburst'),prompt:r.prompt,size:r.size});
+ const f=new FormData();f.append('model',load('oimg','gpt-image-2.6-sunburst'));f.append('prompt',r.prompt);f.append('size',r.size);f.append('image',new Blob([Uint8Array.from(atob(a.data),c=>c.charCodeAt(0))],{type:a.mimeType}),'photo.'+a.mimeType.split('/')[1]);
+ const x=await fetch('https://api.openai.com/v1/images/edits',{method:'POST',headers:{Authorization:'Bearer '+load('okey','')},body:f}),j=await x.json();if(!x.ok)throw Error(j.error?.message||x.status);return j}
+async function go2(e){const t=$('q').value.trim(),key=load('okey',''),a=pend,pic=isImg(t);
+ if(t&&!key&&pic&&!a&&!msgAsk(t)){$('q').value='';go('chat');document.body.classList.remove('home');bubble(t,true);const n=bubble('ভালো ছবি বানাতে ChatGPT API Key লাগবে। key সেভ করে আবার বলুন।'),k=document.createElement('button');k.textContent='🔑 ChatGPT Key দিন';k.style.cssText='display:block;margin-top:8px';k.onclick=()=>b.onclick();n.append(k);n.scrollIntoView();return}
+ if(!t||!key||msgAsk(t)||(!a&&window.command_ok?.(t))||a?.mimeType.startsWith('audio/'))return old(e);
+ if(busy)return;busy=true;let r;
+ try{r=await route(t,a)}catch(x){r={type:pic?'image':'chat',prompt:t,size:'1024x1024',code:window.isCode?.(t)}}
+ if(r.type==='chat'&&!load('ouse',false)){busy=false;return old(e)}
+ if(r.type==='image'&&!window.rsVipActive?.()){busy=false;return window.rsNeed?.()}
+ pend=null;$('st').textContent='';$('q').value='';go('chat');document.body.classList.remove('home');bubble(t+(a?' 📎':''),true);const d=bubble(r.type==='image'?'ছবি বানাচ্ছি, ১-২ মিনিট লাগতে পারে…':'ভাবছি…');
+ const save=out=>{hist.push({role:'user',content:t},{role:'assistant',content:out});hist=hist.slice(-200);store('hist',hist)};
+ const answer=async(el,ins,input)=>{const out=outText(await api('responses',{model:OA(),instructions:ins,input}));window.rich?rich(el,out):el.textContent=out;return out};
+ try{
+  if(r.type==='ask'){d.textContent=r.prompt;save(r.prompt)}
+  else if(r.type==='image'){const j=await makeImage(r,a),url='data:image/png;base64,'+j.data[0].b64_json,i=new Image(),l=document.createElement('a');i.src=url;l.href=url;l.download='rs-ai-'+Date.now()+'.png';l.textContent='⬇️ ছবি সেভ করুন';d.textContent='';d.classList.add('gen');d.append(i,l);
+   let out='[ছবি বানানো হয়েছে: '+r.prompt+']';if(r.code)out+='\n'+await answer(bubble('কোড লিখছি...'),'পুরো, চালানো যায় এমন কোড ``` ব্লকে দাও।',t);save(out)}
+  else save(await answer(d,'তোমার নাম RS AI।'+persona()+' তোমাকে বানিয়েছে আরাফাত ভাই ও আরমান ভাই। বানান ভুল বা অসম্পূর্ণ কথা হলেও অর্থ বুঝে উত্তর দাও, না বুঝলে জিজ্ঞেস করো। কোড বা অ্যাপ চাইলে পুরো, চালানো যায় এমন কোড ``` ব্লকে দাও। বাংলায় ছোট ও স্পষ্ট উত্তর দাও।'+(mems.length?' মনে রাখো: '+mems.join('; '):''),[...past(),{role:'user',content:await parts(t,a)}]));
  }catch(x){d.textContent='ChatGPT এরর: '+x.message}d.scrollIntoView();busy=false}
 $('send').onclick=go2;$('q').onkeydown=e=>{if(e.key==='Enter')go2()};
 })();
@@ -687,7 +709,7 @@ body:not(.home) header img{margin-left:0}
 #pv{position:fixed;inset:0;z-index:12;background:#fff;display:none;flex-direction:column}#pv.on{display:flex}
 #pv button{border-radius:0;background:#171a24}#pv iframe{flex:1;border:0;width:100%}
 </style>
-<div id="plus"><button data-p="img">🖼️ ছবি আপলোড</button><button data-p="file">📄 ফাইল আপলোড</button></div>
+<div id="plus"><button data-p="img">🖼️ ছবি আপলোড</button><button data-p="file" data-v="1">🎬 ভিডিও আপলোড</button><button data-p="file">📄 ফাইল আপলোড</button></div>
 <div id="pv"><button id="pvx">✕ প্রিভিউ বন্ধ</button><iframe sandbox="allow-scripts" title="প্রিভিউ"></iframe></div>
 <input type="file" id="file" hidden>
 <script>
@@ -715,7 +737,7 @@ const attach=(mimeType,data,label)=>{pend={mimeType,data};chatView();name.textCo
 $('att').textContent='＋';$('att').setAttribute('aria-label','ছবি বা ফাইল যোগ করুন');
 $('att').onclick=()=>$('plus').classList.toggle('on');
 $('img').accept='image/*';
-document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{$('plus').classList.remove('on');$(b.dataset.p).click()});
+document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{$('plus').classList.remove('on');if(b.dataset.p==='file')$('file').accept=b.dataset.v?'video/*':'';$(b.dataset.p).click()});
 document.addEventListener('click',e=>{if(!e.target.closest('#plus,#att'))$('plus').classList.remove('on')});
 const TEXT=/\.(txt|md|csv|tsv|json|js|mjs|ts|jsx|tsx|html?|css|py|java|kt|c|h|cpp|cs|php|rb|go|rs|sh|xml|yml|yaml|sql|ini|log|gradle|properties|swift|dart|lua)$/i;
 function take(input){const f=input.files[0];input.value='';if(!f)return;
