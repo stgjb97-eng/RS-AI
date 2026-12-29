@@ -656,7 +656,7 @@ const say=t=>{status=t;account()};
 inb.onclick=()=>A.signIn();
 out.onclick=()=>{A.signOut();token='';store('sync',false);say('')};
 syn.onclick=()=>{store('sync',true);say('যুক্ত হচ্ছে...');A.driveToken(true)};
-window.rsAccount=()=>{token='';say('')};
+window.rsAccount=()=>{token='';say('');if(A?.account?.()&&A.driveToken){store('sync',true);A.driveToken(true)}};
 window.rsToken=(t,err)=>{if(!t){say(err?'সেভ হয়নি: '+err:'');return}token=t;sync()};
 function later(){if(!load('sync',false)||!A?.driveToken)return;clearTimeout(timer);timer=setTimeout(()=>token?sync():A.driveToken(false),2500)}
 async function call(url,opt={}){
@@ -668,15 +668,18 @@ async function sync(){
  if(running){again=true;return}running=true;
  try{
   const found=(await(await call(DRIVE+'?spaces=appDataFolder&q='+encodeURIComponent("name='rs-chats.json'")+'&fields=files(id)')).json()).files;
-  let id=found[0]?.id;
+  let id=found[0]?.id,saved='';
   if(id){const far=await(await call(DRIVE+'/'+id+'?alt=media')).json().catch(()=>({}));
-   for(const[k,t]of Object.entries(far.gone||{}))gone[k]=Math.max(t,gone[k]||0);
+   saved=far.vipuid||'';
+    for(const[k,t]of Object.entries(far.gone||{}))gone[k]=Math.max(t,gone[k]||0);
    const all=new Map(chats.map(c=>[c.id,c]));
    for(const c of far.chats||[])if(!all.has(c.id)||all.get(c.id).t<c.t)all.set(c.id,c);
    chats=[...all.values()].filter(c=>!(gone[c.id]>=c.t))}
   else id=(await(await call(DRIVE,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'rs-chats.json',parents:['appDataFolder']})})).json()).id;
-  await call(UP+'/'+id+'?uploadType=media',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({chats,gone})});
-  keep();draw_list();say('✓ Gmail-এ সেভ আছে')
+  await call(UP+'/'+id+'?uploadType=media',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({chats,gone,vipuid:saved||localStorage.getItem('vipuid')})});
+  keep();draw_list();say('✓ Gmail-এ সেভ আছে');
+   /* আগের অ্যাকাউন্ট আইডি ফিরিয়ে আনা */
+   if(saved&&saved!==localStorage.getItem('vipuid')){localStorage.setItem('vipuid',saved);localStorage.removeItem('vipuntil');location.reload()}
  }catch(e){say('সেভ হয়নি: '+e.message)}
  running=false;if(again){again=false;later()}}
 keep();draw_list();account();later();
@@ -1189,4 +1192,9 @@ body:not(:has(#chip.on)) #bar:has(#q:placeholder-shown) #send{display:none!impor
 /* কিবোর্ডের Enter নতুন লাইন দেবে, পাঠাতে ➤ চাপতে হবে */
 $('q').onkeydown=null;
 </script>
+<style>
+/* ☰ কোণায়, নিচের মেনু ওপরে */
+body>header{order:-2;margin:4px 0 0!important;padding:8px 6px!important;border:0!important;background:transparent!important;box-shadow:none!important}
+body nav{order:-1;margin:2px 10px 6px!important}
+</style>
 </body></html>
