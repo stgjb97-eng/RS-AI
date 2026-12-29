@@ -1233,57 +1233,45 @@ const A=window.Android,S=window.SpeechRecognition||window.webkitSpeechRecognitio
 const d=document.createElement('div');d.id='dict';
 d.innerHTML='<button class="x" aria-label="বাতিল">✕</button><div class="wave">'+'<i></i>'.repeat(60)+'</div><button class="st" aria-label="থামান">■</button><button class="up" aria-label="পাঠান">↑</button>';
 bar.append(d);
-let before='',rec=null,stream=null,ac=null,raf=0,run=0,busyW=false,cap=0;
+let iv=0,heard=false,before='',rec=null,stream=null,ac=null,raf=0,run=0,busyW=false,cap=0;
 const wave=d.querySelector('.wave'),bars=()=>wave.querySelectorAll('i'),note=t=>{$('st').textContent=t};
 /* মাইক বন্ধ করে সব পরিষ্কার করে (কোনো শব্দ হয় না) */
-const free=()=>{cancelAnimationFrame(raf);clearTimeout(cap);stream?.getTracks().forEach(t=>t.stop());ac?.close();stream=ac=rec=null};
-const close=()=>{endLive();run++;free();busyW=false;d.classList.remove('wait');document.body.classList.remove('dict');bars().forEach(i=>i.style.height='')};
+const free=()=>{clearInterval(iv);document.body.classList.remove('livew');cancelAnimationFrame(raf);clearTimeout(cap);stream?.getTracks().forEach(t=>t.stop());ac?.close();stream=ac=rec=null};
+const close=()=>{run++;free();busyW=false;d.classList.remove('wait');document.body.classList.remove('dict');bars().forEach(i=>i.style.height='')};
 /* আওয়াজ যত জোরে, দাগ তত লম্বা; ডান থেকে বামে সরে যায় */
 const meter=an=>{const buf=new Float32Array(an.fftSize);let last=0,sm=0,peak=0;
  const tick=t=>{raf=requestAnimationFrame(tick);an.getFloatTimeDomainData(buf);
-  peak=Math.max(peak,Math.sqrt(buf.reduce((s,x)=>s+x*x,0)/buf.length));
+  peak=Math.max(peak,Math.sqrt(buf.reduce((s,x)=>s+x*x,0)/buf.length));if(peak>.02)heard=true;
   if(t-last<60)return;last=t;
   const v=Math.min(1,Math.pow(Math.max(0,peak-.006)*6,.7));peak=0;sm=v>sm?v:sm*.35+v*.65;
   const w=bars();for(let i=0;i<w.length-1;i++)w[i].style.height=w[i+1].style.height;w[w.length-1].style.height=(3+sm*29).toFixed(1)+'px'};
  raf=requestAnimationFrame(tick)};
-/* বলার সাথে সাথে লেখা: অ্যাপে ফোনের ভয়েস, ব্রাউজারে ব্রাউজারের ভয়েস */
-let live=null,done='',part='';
-const show=()=>{q.value=[before,done,part].filter(Boolean).join(' ');q.scrollTop=q.scrollHeight};
-const push=v=>{const w=bars();for(let i=0;i<w.length-1;i++)w[i].style.height=w[i+1].style.height;w[w.length-1].style.height=(3+v*29).toFixed(1)+'px'};
-const endLive=()=>{const l=live;if(!l)return;live=null;document.body.classList.remove('livew');l()};
-const stopLive=send=>{if(part){done=(done+' '+part).trim();part=''}show();close();q.dispatchEvent(new Event('input',{bubbles:true}));if(send&&q.value.trim())$('send').click()};
-window.rsDict=(k,v)=>{if(!live)return;
- if(k==='rms')return push(Math.max(0,Math.min(1,(v+2)/12)));
- if(k==='part'){part=v;show()}
- else if(k==='final'){done=(done+' '+v).trim();part='';show()}
- else if(k==='err'){stopLive(false);note(v)}};
-const startLive=()=>{
- window.rsStop?.();q.blur();before=q.value.trim();done=part='';note('');document.body.classList.add('dict','livew');
- if(A?.dictate){live=()=>A.dictateStop();A.dictate();return}
- let r;const next=()=>{r=new S();r.lang='bn-BD';r.interimResults=true;
-  r.onresult=e=>{part=[...e.results].map(x=>x[0].transcript).join(' ').trim();show();push(.3+Math.random()*.5)};
-  r.onerror=e=>{if(e.error!=='no-speech'&&e.error!=='aborted'){stopLive(false);note('ভয়েস চালু হয়নি ('+e.error+')')}};
-  r.onend=()=>{if(!live)return;done=(done+' '+part).trim();part='';next()};
-  r.start()};
- live=()=>{r.onresult=r.onerror=r.onend=null;r.abort()};next()};
 const start=async()=>{
-  window.rsStop?.();q.blur();before=q.value.trim();note('');document.body.classList.add('dict');const me=++run;
+ window.rsStop?.();q.blur();before=q.value.trim();note('');document.body.classList.add('dict');const me=++run;
  try{const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
   if(me!==run)return s.getTracks().forEach(t=>t.stop());
   stream=s;ac=new AudioContext();await ac.resume();const an=ac.createAnalyser();an.fftSize=1024;ac.createMediaStreamSource(s).connect(an);
-  const parts=[];rec=new MediaRecorder(s);rec.ondataavailable=e=>parts.push(e.data);rec.parts=parts;rec.start();meter(an);
+  const parts=[];rec=new MediaRecorder(s);rec.ondataavailable=e=>parts.push(e.data);rec.parts=parts;rec.start(500);meter(an);interim(me,rec);
   cap=setTimeout(()=>finish(false),180000)}
  catch(e){if(me===run){close();note('মাইক চালু হয়নি। অনুমতি দিন।')}}};
-/* রেকর্ড থামিয়ে Gemini দিয়ে লেখা বানায় */
+/* Gemini দিয়ে কথা থেকে লেখা */
+const hear=async(blob,ms)=>{const data=await wav(blob);
+ const x=await fetch(API+'models/gemini-flash-lite-latest:generateContent',{method:'POST',signal:AbortSignal.timeout(ms),headers:{'Content-Type':'application/json','x-goog-api-key':gkey},body:JSON.stringify({contents:[{parts:[{text:'Transcribe this audio exactly in the language spoken (Bengali in Bengali script). Reply with the words only. If there is no speech, reply with nothing.'},{inlineData:{mimeType:'audio/wav',data}}]}],generationConfig:{temperature:0}})});
+ if(!x.ok)throw Error(x.status);
+ return((await x.json()).candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('').trim()};
+/* বলার মাঝখানেই লেখা দেখায় */
+const interim=(me,r)=>{let wait=false;heard=false;clearInterval(iv);
+ iv=setInterval(async()=>{if(wait||busyW||me!==run||!heard||!r.parts.length)return;wait=true;heard=false;
+  try{const t=await hear(new Blob(r.parts,{type:r.mimeType}),15000);
+   if(t&&me===run&&!busyW){document.body.classList.add('livew');q.value=(before+' '+t).trim();q.scrollTop=q.scrollHeight}}
+  catch(e){if(e.message==='429')clearInterval(iv)}
+  wait=false},2500)};
+/* রেকর্ড থামিয়ে পুরো লেখা বানায় */
 const finish=async send=>{
-  if(live)return stopLive(send);
  if(busyW||!rec)return;busyW=true;d.classList.add('wait');const me=run,r=rec,parts=r.parts;clearTimeout(cap);
  await new Promise(ok=>{r.onstop=ok;r.stop()});if(me!==run)return;free();
- try{const data=await wav(new Blob(parts,{type:r.mimeType}));
-  const x=await fetch(API+'models/gemini-flash-lite-latest:generateContent',{method:'POST',signal:AbortSignal.timeout(60000),headers:{'Content-Type':'application/json','x-goog-api-key':gkey},body:JSON.stringify({contents:[{parts:[{text:'Transcribe this audio exactly in the language spoken (Bengali in Bengali script). Reply with the words only. If there is no speech, reply with nothing.'},{inlineData:{mimeType:'audio/wav',data}}]}]})});
-  if(!x.ok)throw Error(x.status);
-  const t=((await x.json()).candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('').trim();
-  if(me!==run)return;close();
+ try{const t=await hear(new Blob(parts,{type:r.mimeType}),60000);
+   if(me!==run)return;close();
   if(!t)return note('কথা শোনা যায়নি, আবার বলুন');
   q.value=(before+' '+t).trim();q.dispatchEvent(new Event('input',{bubbles:true}));if(send)$('send').click()}
  catch(e){if(me===run){close();note('ভয়েস লেখা গেল না ('+e.message+')')}}};
@@ -1296,7 +1284,7 @@ const wav=async blob=>{
 mini.onclick=()=>{
  if(q.readOnly)return q.click();
  if(!gkey){$('key').classList.add('on');return}
- A?.dictate||(!A&&S)?startLive():start()};
+ start()};
 d.querySelector('.x').onclick=()=>{close();q.value=before};
 d.querySelector('.st').onclick=()=>finish(false);
 d.querySelector('.up').onclick=()=>finish(true);
