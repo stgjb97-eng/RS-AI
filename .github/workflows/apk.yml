@@ -149,7 +149,10 @@ jobs:
                     startActivityForResult(new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE).putExtra(android.provider.MediaStore.EXTRA_OUTPUT, shot), 8);
                     return true;
                   }
-                  startActivityForResult(p.createIntent(), 2);
+                  Intent pick = p.createIntent();
+                  if (String.join(",", p.getAcceptTypes()).contains("video/") && String.join(",", p.getAcceptTypes()).contains("image/"))
+                    pick.setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "video/*"});
+                  startActivityForResult(pick, 2);
                   return true;
                 }
               });
@@ -335,16 +338,31 @@ jobs:
                     js("window.rsDict&&rsDict('err','মাইকের অনুমতি দিয়ে আবার চাপুন।')");
                     return;
                   }
-                  Voz.stop(tts); writing = true; write();
+                  Voz.stop(tts); writing = true; hush(true); write();
                 });
               }
               @JavascriptInterface public void dictateStop() {
-                runOnUiThread(() -> { writing = false; if (pen != null) { pen.destroy(); pen = null; } });
+                runOnUiThread(() -> quiet());
               }
+              boolean muted;
+              void hush(boolean on) {
+                if (on == muted) return;
+                muted = on;
+                android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
+                for (int s : new int[]{android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.STREAM_SYSTEM, android.media.AudioManager.STREAM_NOTIFICATION}) {
+                  try { am.adjustStreamVolume(s, on ? android.media.AudioManager.ADJUST_MUTE : android.media.AudioManager.ADJUST_UNMUTE, 0); } catch (Exception e) {}
+                }
+              }
+              void quiet() {
+                writing = false;
+                if (pen != null) { pen.destroy(); pen = null; }
+                new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> { if (!writing) hush(false); }, 800);
+              }
+              @Override protected void onPause() { if (writing) quiet(); hush(false); super.onPause(); }
               void write() {
                 if (pen != null) { pen.destroy(); pen = null; }
                 if (!android.speech.SpeechRecognizer.isRecognitionAvailable(MainActivity.this)) {
-                  writing = false; js("window.rsDict&&rsDict('err','এই ফোনে ভয়েস সার্ভিস নেই।')"); return;
+                  quiet(); js("window.rsDict&&rsDict('err','এই ফোনে ভয়েস সার্ভিস নেই।')"); return;
                 }
                 pen = android.speech.SpeechRecognizer.createSpeechRecognizer(MainActivity.this);
                 pen.setRecognitionListener(new android.speech.RecognitionListener() {
@@ -357,11 +375,11 @@ jobs:
                   public void onError(int e) {
                     if (!writing) return;
                     if (e == 6 || e == 7) { write(); return; }
-                    writing = false; js("window.rsDict&&rsDict('err','ভয়েস থেমে গেছে (কোড " + e + ")। আবার চাপুন।')");
+                    quiet(); js("window.rsDict&&rsDict('err','ভয়েস থেমে গেছে (কোড " + e + ")। আবার চাপুন।')");
                   }
                   public void onReadyForSpeech(android.os.Bundle b) {}
                   public void onBeginningOfSpeech() {}
-                  public void onRmsChanged(float v) {}
+                  public void onRmsChanged(float v) { if (writing) js("window.rsDict&&rsDict('rms'," + v + ")"); }
                   public void onBufferReceived(byte[] b) {}
                   public void onEndOfSpeech() {}
                   public void onEvent(int t, android.os.Bundle b) {}
