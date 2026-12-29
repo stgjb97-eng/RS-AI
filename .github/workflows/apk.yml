@@ -85,6 +85,7 @@ jobs:
             static WebView page;
             static void js(String s) { WebView p = page; if (p != null) p.post(() -> p.evaluateJavascript(s, null)); }
             WebView web; TextToSpeech tts; ValueCallback<Uri[]> files;
+          Bridge bridge;
 
             @Override protected void onCreate(Bundle b) {
               super.onCreate(b);
@@ -97,7 +98,8 @@ jobs:
               tts = Voz.make(this, s -> { if (s == TextToSpeech.SUCCESS) tts.setLanguage(new Locale("bn", "BD")); });
               web.getSettings().setJavaScriptEnabled(true);
               web.getSettings().setDomStorageEnabled(true);
-              web.addJavascriptInterface(new Bridge(), "Android");
+              bridge = new Bridge();
+              web.addJavascriptInterface(bridge, "Android");
               web.getSettings().setMediaPlaybackRequiresUserGesture(false);
               if (checkSelfPermission("android.permission.RECORD_AUDIO") != android.content.pm.PackageManager.PERMISSION_GRANTED)
                 requestPermissions(new String[]{"android.permission.RECORD_AUDIO", "android.permission.POST_NOTIFICATIONS"}, 3);
@@ -171,6 +173,11 @@ jobs:
               String log = p.getString("new", "");
               if (log.isEmpty() || !getSharedPreferences("rs_set", 0).getBoolean("read", false)) return;
               web.postDelayed(() -> Voz.say(this, tts, "জান, তুমি না থাকার সময় এই মেসেজগুলো এসেছে। " + log, "inbox", () -> p.edit().remove("new").apply()), 2000);
+            }
+
+            @Override protected void onPause() {
+              if (bridge != null) bridge.onHostPause();
+              super.onPause();
             }
 
             class Bridge {
@@ -358,7 +365,7 @@ jobs:
                 if (pen != null) { pen.destroy(); pen = null; }
                 new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> { if (!writing) hush(false); }, 800);
               }
-              @Override protected void onPause() { if (writing) quiet(); hush(false); super.onPause(); }
+              void onHostPause() { if (writing) quiet(); hush(false); }
               void write() {
                 if (pen != null) { pen.destroy(); pen = null; }
                 if (!android.speech.SpeechRecognizer.isRecognitionAvailable(MainActivity.this)) {
