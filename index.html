@@ -540,7 +540,8 @@ async function go2(e){const t=$('q').value.trim(),key=load('okey',''),a=pend,pic
  try{r=await route(t,a)}catch(x){r={type:pic?'image':'chat',prompt:t,size:'1024x1024',code:window.isCode?.(t)}}
  if(r.type==='chat'&&!load('ouse',false)){busy=false;return old(e)}
  if(r.type==='image'&&!window.rsVipActive?.()){busy=false;return window.rsNeed?.()}
- pend=null;$('st').textContent='';$('q').value='';go('chat');document.body.classList.remove('home');bubble(t+(a?' 📎':''),true);const d=bubble(r.type==='image'?'ছবি বানাচ্ছি, ১-২ মিনিট লাগতে পারে…':'ভাবছি…');
+ pend=null;$('st').textContent='';$('q').value='';go('chat');document.body.classList.remove('home');const me=bubble(t+(a&&!a.mimeType.startsWith('image/')?' 📎':''),true);if(a?.mimeType.startsWith('image/')){const p=new Image();p.src='data:'+a.mimeType+';base64,'+a.data;p.className='sent';me.prepend(p)}const d=bubble(r.type==='image'?'ছবি বানাচ্ছি, ১-২ মিনিট লাগতে পারে…':'ভাবছি…');
+ if(r.type==='image')window.rsDraw?.(d);
  const save=out=>{hist.push({role:'user',content:t},{role:'assistant',content:out});hist=hist.slice(-200);store('hist',hist)};
  const answer=async(el,ins,input)=>{const out=outText(await api('responses',{model:OA(),instructions:ins,input}));window.rich?rich(el,out):el.textContent=out;return out};
  try{
@@ -548,7 +549,7 @@ async function go2(e){const t=$('q').value.trim(),key=load('okey',''),a=pend,pic
   else if(r.type==='image'){const j=await makeImage(r,a),url='data:image/png;base64,'+j.data[0].b64_json,i=new Image(),l=document.createElement('a');i.src=url;l.href=url;l.download='rs-ai-'+Date.now()+'.png';l.textContent='⬇️ ছবি সেভ করুন';d.textContent='';d.classList.add('gen');d.append(i,l);
    let out='[ছবি বানানো হয়েছে: '+r.prompt+']';if(r.code)out+='\n'+await answer(bubble('কোড লিখছি...'),'পুরো, চালানো যায় এমন কোড ``` ব্লকে দাও।',t);save(out)}
   else save(await answer(d,'তোমার নাম RS AI।'+persona()+' তোমাকে বানিয়েছে আরাফাত ভাই ও আরমান ভাই। বানান ভুল বা অসম্পূর্ণ কথা হলেও অর্থ বুঝে উত্তর দাও, না বুঝলে জিজ্ঞেস করো। কোড বা অ্যাপ চাইলে পুরো, চালানো যায় এমন কোড ``` ব্লকে দাও। বাংলায় ছোট ও স্পষ্ট উত্তর দাও।'+(mems.length?' মনে রাখো: '+mems.join('; '):''),[...past(),{role:'user',content:await parts(t,a)}]));
- }catch(x){d.textContent='ChatGPT এরর: '+x.message}d.scrollIntoView();busy=false}
+ }catch(x){d.textContent=/no credits|quota|billing/i.test(x.message)?'আপনার OpenAI অ্যাকাউন্টে ব্যালেন্স নেই। platform.openai.com-এর Billing পেজে ক্রেডিট যোগ করে আবার পাঠান।':'ChatGPT এরর: '+x.message}d.scrollIntoView();busy=false}
 $('send').onclick=go2;$('q').onkeydown=e=>{if(e.key==='Enter')go2()};
 })();
 </script>
@@ -741,7 +742,7 @@ cx.onclick=clear;
 const attach=(mimeType,data,label)=>{pend={mimeType,data};chatView();name.textContent='📎 '+label;chip.classList.add('on');$('st').textContent='📎'};
 $('att').textContent='＋';$('att').setAttribute('aria-label','ছবি বা ফাইল যোগ করুন');
 $('att').onclick=()=>$('plus').classList.toggle('on');
-$('img').accept='image/*';
+$('img').accept='image/*,video/*';
 document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{$('plus').classList.remove('on');if(b.dataset.p==='file')$('file').accept=b.dataset.v?'video/*':'';$(b.dataset.p).click()});
 document.addEventListener('click',e=>{if(!e.target.closest('#plus,#att'))$('plus').classList.remove('on')});
 const TEXT=/\.(txt|md|csv|tsv|json|js|mjs|ts|jsx|tsx|html?|css|py|java|kt|c|h|cpp|cs|php|rb|go|rs|sh|xml|yml|yaml|sql|ini|log|gradle|properties|swift|dart|lua)$/i;
@@ -1223,8 +1224,10 @@ d.innerHTML='<button class="x" aria-label="বাতিল">✕</button><div cla
 bar.append(d);
 let before='',base='',rec=null,on=false;
 const join=(a,b)=>(a+' '+b).trim();
-const stop=()=>{on=false;document.body.classList.remove('dict');A?.dictateStop?.();rec?.abort();rec=null};
+const level=v=>{const w=d.querySelectorAll('.wave i');for(let i=0;i<w.length-1;i++)w[i].style.height=w[i+1].style.height;w[w.length-1].style.height=Math.round(3+Math.max(0,Math.min(1,v/10))*29)+'px'};
+const stop=()=>{d.querySelectorAll('.wave i').forEach(i=>i.style.height='');on=false;document.body.classList.remove('dict');A?.dictateStop?.();rec?.abort();rec=null};
 window.rsDict=(k,v)=>{if(!on)return;
+ if(k==='rms')return level(+v);
  if(k==='part')q.value=join(base,v);
  else if(k==='final'){base=join(base,v);q.value=base}
  else{stop();$('st').textContent=v}};
@@ -1241,9 +1244,46 @@ d.querySelector('.x').onclick=()=>{stop();q.value=before};
 d.querySelector('.st').onclick=stop;
 d.querySelector('.up').onclick=()=>{stop();$('send').click()};
 /* যুক্ত করা ছবির ছোট প্রিভিউ */
-const chip=$('chip');if(chip)new MutationObserver(()=>{chip.querySelector('img')?.remove();
+const chip=$('chip');if(chip)new MutationObserver(()=>{chip.querySelector('img,video')?.remove();
+ if(chip.classList.contains('on')&&pend?.mimeType.startsWith('video/')){const v=document.createElement('video');v.muted=true;v.src='data:'+pend.mimeType+';base64,'+pend.data+'#t=0.1';chip.prepend(v)}
  if(chip.classList.contains('on')&&pend?.mimeType.startsWith('image/')){const i=new Image();i.src='data:'+pend.mimeType+';base64,'+pend.data;chip.prepend(i)}
 }).observe(chip,{attributes:true,subtree:true,childList:false,characterData:true,attributeFilter:['class']});
+})();
+</script>
+<style>
+/* যুক্ত ফাইল বক্সের ভেতরে */
+body:not(.home) #bar{grid-template-areas:"p p p p" "q q q q" "att . mini send"}
+body #bar #chip{grid-area:p;justify-self:start;position:relative;background:none;border:0;padding:0;margin:0}
+body #bar #chip:not(.on){display:none!important}
+body #bar #chip.on{display:flex;align-items:center;gap:8px}
+#chip img,#chip video{width:96px;height:96px;object-fit:cover;border-radius:16px;margin:0}
+#chip:has(img,video) span{display:none}
+#chip:has(img,video) button{position:absolute;left:70px;top:4px;width:24px;height:24px;padding:0;border:0;border-radius:50%;background:#000c;color:#fff}
+#log .sent{display:block;max-width:180px;border-radius:14px;margin-bottom:8px}
+#dict .wave i{animation:none!important;height:3px;transition:height .1s}
+/* ছবি বানানোর অ্যানিমেশন */
+.draw small{display:block;color:#aaa;margin-bottom:8px}
+.draw .dots{width:240px;max-width:100%;aspect-ratio:1;position:relative;border-radius:16px;background:radial-gradient(#3b82f6 1.6px,transparent 2px) 0 0/14px 14px;animation:pulse 1.4s ease-in-out infinite alternate}
+.draw .dots b{position:absolute;right:8px;bottom:8px;background:#222;border-radius:20px;padding:4px 10px;font-size:13px}
+@keyframes pulse{from{opacity:.35}to{opacity:1}}
+.cp{display:block;background:none!important;border:0!important;box-shadow:none!important;color:#999;padding:8px 4px 0!important;width:auto!important}
+</style>
+<script>
+(()=>{
+const log=$('log'),bar=$('bar'),chip=$('chip');
+if(chip)bar.prepend(chip);
+/* অনুমানভিত্তিক অগ্রগতি: ৯৫%-এ অপেক্ষা করে */
+window.rsDraw=el=>{el.innerHTML='<div class="draw"><small>আঁকা শুরু করছি</small><div class="dots"><b>1%</b></div></div>';
+ const s=el.querySelector('small'),b=el.querySelector('b'),t0=Date.now();
+ const t=setInterval(()=>{if(!b.isConnected)return clearInterval(t);const p=Math.min(95,Math.round(100*(1-Math.exp(-(Date.now()-t0)/35000))));
+  b.textContent=Math.max(1,p)+'%';s.textContent=p<40?'আঁকা শুরু করছি':p<75?'দৃশ্য সাজাচ্ছি':'শেষ ছোঁয়া দিচ্ছি'},700)};
+/* প্রতিটি উত্তরের নিচে কপি বাটন */
+const icon=d=>'<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="'+d+'"/></svg>';
+const COPY=icon('M9 9h11v11H9zM5 15H4V4h11v1'),DONE=icon('M4 12l5 5L20 6');
+const add=()=>log.querySelectorAll(':scope>.m:not(.me)').forEach(m=>{if(m.tagName!=='DIV'||m.querySelector(':scope>.cp,.draw')||m.textContent.trim().length<4)return;
+ const c=document.createElement('button');c.className='cp';c.setAttribute('aria-label','কপি');c.innerHTML=COPY;
+ c.onclick=()=>navigator.clipboard.writeText(m.innerText.trim()).then(()=>{c.innerHTML=DONE;setTimeout(()=>c.innerHTML=COPY,1500)});m.append(c)});
+new MutationObserver(add).observe(log,{childList:true,subtree:true,characterData:true});add();
 })();
 </script>
 </body></html>
