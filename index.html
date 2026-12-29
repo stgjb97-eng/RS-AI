@@ -1113,4 +1113,35 @@ window.rsEar=(k,v)=>{
  else{$('st').textContent='';$('q').value=v;Promise.resolve(window.send()).finally(()=>A.relisten())}};
 })();
 </script>
+
+<style>
+#rsOwnerGate{position:fixed;inset:0;z-index:99999;background:#05060ff2;display:none;overflow:auto;padding:18px;color:#eef0ff}
+#rsOwnerGate.show{display:block}#rsOwnerGate .owner-card{max-width:620px;margin:5vh auto;background:#101326;border:1px solid #b52e46;border-radius:20px;padding:18px;box-shadow:0 0 35px #b52e4633}
+#rsOwnerGate h2{margin:0 0 8px;color:#ff536b}#rsOwnerGate p{color:#aeb4ce;font-size:14px;line-height:1.6}
+#rsOwnerGate input,#rsOwnerGate textarea{width:100%;box-sizing:border-box;background:#080b18;color:#fff;border:1px solid #343954;border-radius:11px;padding:12px;margin:7px 0}
+#rsOwnerGate textarea{min-height:110px;resize:vertical}#rsOwnerGate button{background:#a91e39;color:white;border:0;border-radius:10px;padding:11px 14px;margin:5px 4px 5px 0}
+#rsOwnerGate button.secondary{background:#252b42}#rsOwnerGate .owner-status{white-space:pre-wrap;background:#080b18;padding:12px;border-radius:10px;margin-top:10px;font-size:13px}
+#rsOwnerGate .owner-row{display:flex;gap:8px}#rsOwnerGate .owner-row>*{flex:1;min-width:0}
+</style>
+<div id="rsOwnerGate" aria-hidden="true">
+ <div class="owner-card">
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><h2>RS AI · Hidden Master</h2><button class="secondary" id="rsOwnerClose">✕ বন্ধ</button></div>
+  <p>শুধু অনুমোদিত GitHub মালিকের জন্য। GitHub Pages নিজে গোপন পাসওয়ার্ড যাচাই করতে পারে না; তাই GitHub account ও repository permission দিয়ে মালিকানা যাচাই হবে।</p>
+  <section id="rsOwnerLogin">
+   <label>GitHub Username</label><input id="rsOwnerUser" autocomplete="username" placeholder="তোমার GitHub username">
+   <label>GitHub Fine-grained Token (এটাই পাসওয়ার্ডের কাজ করবে)</label><input id="rsOwnerToken" type="password" autocomplete="current-password" placeholder="github_pat_…">
+   <button id="rsOwnerLoginBtn">OWNER LOGIN</button>
+   <p>Token-এ শুধু এই repository-এর জন্য Metadata: read, Contents: read/write এবং Actions: read/write অনুমতি দেবে। Token এই সেশনে মেমরিতে থাকবে; localStorage-এ সেভ হবে না।</p>
+  </section>
+  <section id="rsOwnerWork" hidden>
+   <p id="rsOwnerWelcome">Owner যাচাই হয়েছে।</p>
+   <label>তোমার নির্দেশ</label><textarea id="rsOwnerPrompt" placeholder="উদাহরণ: RS AI-তে Glass Theme যোগ করো। আগে বর্তমান কোড বুঝে নিরাপদ পরিবর্তন করো।"></textarea>
+   <button id="rsOwnerRun">AI-কে কাজ দাও</button><button class="secondary" id="rsOwnerLogout">Logout</button>
+   <p>কাজটি GitHub Actions-এ চলবে। সম্পাদিত কোড repository-তে commit হবে; Actions পেজে build/run status দেখা যাবে। বড় পরিবর্তনের আগে backup branch তৈরি করো।</p>
+  </section>
+  <div class="owner-status" id="rsOwnerStatus" role="status">লগইন করা হয়নি।</div>
+ </div>
+</div>
+<script src="rs-owner-master.js"></script>
+
 </body></html>
