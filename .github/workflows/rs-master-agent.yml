@@ -1,0 +1,76 @@
+name: RS AI Hidden Master Agent
+on:
+  workflow_dispatch:
+    inputs:
+      prompt:
+        description: 'Owner instruction'
+        required: true
+        type: string
+permissions:
+  contents: write
+jobs:
+  master-agent:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Create AI patch
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OWNER_PROMPT: ${{ inputs.prompt }}
+        run: |
+          python - <<'PY'
+          import os, json, urllib.request, subprocess, sys
+          key=os.environ.get('GEMINI_API_KEY','').strip()
+          if not key:
+              raise SystemExit('Repository Secret GEMINI_API_KEY is missing.')
+          prompt=os.environ['OWNER_PROMPT']
+          # Restrict context to source files; never expose secrets or workflow definitions.
+          allowed=[]
+          for root,dirs,files in os.walk('.'):
+              dirs[:]=[d for d in dirs if d not in {'.git','node_modules','apk','adm'}]
+              for name in files:
+                  path=os.path.join(root,name)
+                  if path.startswith('./.github/') or any(x in path.lower() for x in ['keystore','secret','token']): continue
+                  if name.endswith(('.html','.js','.css','.json','.md','.txt')):
+                      try:
+                          data=open(path,encoding='utf-8').read()
+                          if len(data)<50000: allowed.append((path,data))
+                      except Exception: pass
+          context='\n\n'.join('### '+p+'\n'+v for p,v in allowed[:35])[:90000]
+          system='You are the maintenance agent for RS AI. Return ONLY a unified diff that can be applied by git apply. Modify only existing HTML/CSS/JS files unless a new source file is essential. Never edit .github workflows, package/dependency files, secrets, keys, signing files, or authentication controls. Preserve existing features. Do not claim actions you did not perform. If request is unsafe or unclear, return exactly: NO_PATCH: followed by a concise reason. Keep changes minimal.'
+          body={'contents':[{'role':'user','parts':[{'text':system+'\n\nOWNER REQUEST:\n'+prompt+'\n\nCURRENT SOURCE:\n'+context+'\n\nReturn a valid unified diff with a/ and b/ paths.'}]}], 'generationConfig':{'temperature':0.2,'maxOutputTokens':12000}}
+          req=urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key='+key,data=json.dumps(body).encode(),headers={'Content-Type':'application/json'},method='POST')
+          with urllib.request.urlopen(req,timeout=180) as r: result=json.loads(r.read())
+          text=result['candidates'][0]['content']['parts'][0]['text'].strip()
+          if text.startswith('NO_PATCH:'): open('MASTER-RESULT.txt','w').write(text); raise SystemExit(text)
+          if text.startswith('```'):
+              text=text.split('\n',1)[1].rsplit('```',1)[0].strip()
+          if not text.startswith('diff --git '):
+              raise SystemExit('AI did not return a valid unified diff. No files changed.')
+          open('/tmp/rs-master.patch','w').write(text+'\n')
+          PY
+          git apply --check /tmp/rs-master.patch
+          git apply /tmp/rs-master.patch
+          git diff --check
+          git status --short
+          git config user.name 'RS AI Master Agent'
+          git config user.email 'actions@users.noreply.github.com'
+          git add -- '*.html' '*.js' '*.css'
+          if git diff --cached --quiet; then echo 'No source changes generated.'; exit 1; fi
+          git commit -m 'RS AI: owner-requested update'
+          git push
+      - name: Upload result note
+        if: always()
+        run: |
+          printf 'RS AI Master Agent run: %s\nCommit: %s\n' "$GITHUB_RUN_ID" "$(git rev-parse --short HEAD 2>/dev/null || echo unavailable)" > MASTER-RESULT.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rs-ai-master-result
+          path: MASTER-RESULT.txt
+          if-no-files-found: ignore
