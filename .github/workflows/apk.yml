@@ -44,6 +44,7 @@ jobs:
             <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
             <uses-permission android:name="android.permission.WAKE_LOCK"/>
             <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+            <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
             <uses-permission android:name="android.permission.CAMERA"/>
             <uses-feature android:name="android.hardware.camera" android:required="false"/>
             <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
@@ -180,7 +181,13 @@ jobs:
               super.onPause();
             }
 
+            @Override protected void onDestroy() { Orb.hide(); super.onDestroy(); }
             class Bridge {
+              @JavascriptInterface public void orb(float v, boolean ai) { runOnUiThread(() -> Orb.set(MainActivity.this, v, ai, hasWindowFocus())); }
+              @JavascriptInterface public String orbToggle() { return Orb.toggle(MainActivity.this); }
+              @JavascriptInterface public void quitApp() {
+                runOnUiThread(() -> { stopService(new android.content.Intent(MainActivity.this, KeepService.class)); Orb.hide(); finishAndRemoveTask(); });
+              }
               @JavascriptInterface public void openA11y() { startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
               @JavascriptInterface public String ctl(String cmd, int id, String text, boolean ok) {
                 if (RsControl.self == null) { openA11y(); return "Phone control is off. Accessibility settings were opened. Tell the user to turn on RS AI there."; }
@@ -962,6 +969,84 @@ jobs:
             @Override public void onDestroy() { h.removeCallbacksAndMessages(null); if (tts != null) tts.shutdown(); super.onDestroy(); }
           }
           EOF
+          cat > apk/app/src/main/java/com/rsai/app/Orb.java <<'ORB'
+          package com.rsai.app;
+          import android.app.Activity;
+          import android.content.*;
+          import android.graphics.*;
+          import android.net.Uri;
+          import android.os.Build;
+          import android.provider.Settings;
+          import android.view.*;
+
+          public class Orb extends View {
+            static Orb view; static float level; static boolean ai;
+            final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG); float shown, dx, dy, sx, sy;
+            Orb(Context c) { super(c); }
+            static String toggle(Activity a) {
+              if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(a)) {
+                a.startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + a.getPackageName())));
+                return "perm";
+              }
+              SharedPreferences s = a.getSharedPreferences("rs_set", 0);
+              boolean on = !s.getBoolean("orb", false);
+              s.edit().putBoolean("orb", on).apply();
+              if (!on) a.runOnUiThread(Orb::hide);
+              return on ? "on" : "off";
+            }
+            static void hide() {
+              if (view == null) return;
+              ((WindowManager) view.getContext().getSystemService(Context.WINDOW_SERVICE)).removeView(view);
+              view = null;
+            }
+            static void set(Activity a, float v, boolean isAi, boolean focused) {
+              level = Math.max(0, Math.min(1, v)); ai = isAi;
+              if (focused || !a.getSharedPreferences("rs_set", 0).getBoolean("orb", false)
+                  || (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(a))) { hide(); return; }
+              if (view != null) return;
+              final Context c = a.getApplicationContext();
+              final WindowManager wm = (WindowManager) c.getSystemService(Context.WINDOW_SERVICE);
+              int size = (int) (96 * c.getResources().getDisplayMetrics().density);
+              final WindowManager.LayoutParams lp = new WindowManager.LayoutParams(size, size,
+                  Build.VERSION.SDK_INT >= 26 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY : WindowManager.LayoutParams.TYPE_PHONE,
+                  WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
+              lp.gravity = Gravity.TOP | Gravity.LEFT; lp.x = 40; lp.y = 500;
+              view = new Orb(c);
+              view.setOnTouchListener((w, e) -> {
+                Orb o = (Orb) w;
+                if (e.getAction() == MotionEvent.ACTION_DOWN) { o.sx = e.getRawX(); o.sy = e.getRawY(); o.dx = lp.x - o.sx; o.dy = lp.y - o.sy; }
+                else if (e.getAction() == MotionEvent.ACTION_MOVE) { lp.x = (int) (e.getRawX() + o.dx); lp.y = (int) (e.getRawY() + o.dy); wm.updateViewLayout(o, lp); }
+                else if (e.getAction() == MotionEvent.ACTION_UP && Math.hypot(e.getRawX() - o.sx, e.getRawY() - o.sy) < 20) {
+                  Intent i = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
+                  if (i != null) c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                }
+                return true;
+              });
+              wm.addView(view, lp);
+            }
+            @Override protected void onDraw(Canvas g) {
+              float m = getWidth() / 2f, t = (System.currentTimeMillis() % 100000) / 1000f;
+              shown += (level - shown) * .3f;
+              int main = ai ? 0xFFFF1F4B : 0xFF19D3FF, second = ai ? 0xFFFFD34D : 0xFF2F6BFF;
+              float r = m * (.52f + shown * .12f);
+              p.setShader(null); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(m * .03f);
+              for (int k = 1; k <= 2; k++) { p.setColor(main); p.setAlpha(110 / k); g.drawCircle(m, m, Math.min(m - 3, r + m * .13f * k * (.6f + shown)), p); }
+              for (int k = 0; k < 2; k++) {
+                g.save(); g.rotate((k == 0 ? 28 : -28) + (float) Math.sin(t * 2) * 8, m, m);
+                p.setColor(k == 0 ? main : second); g.drawOval(m * .08f, m * .62f, m * 1.92f, m * 1.38f, p); g.restore();
+              }
+              p.setStyle(Paint.Style.FILL); p.setAlpha(255);
+              p.setShader(new RadialGradient(m - r * .35f, m - r * .35f, r * 1.7f, new int[]{Color.WHITE, main, second, 0xFF05102A}, new float[]{0, .3f, .65f, 1}, Shader.TileMode.CLAMP));
+              g.drawCircle(m, m, r, p); p.setShader(null); p.setColor(Color.WHITE);
+              p.setStrokeWidth(m * .06f); p.setStrokeCap(Paint.Cap.ROUND);
+              for (int i = 0; i < 7; i++) {
+                float h = m * (.04f + shown * .3f * (1 - Math.abs(i - 3) / 5f) * (.7f + .3f * (float) Math.sin(t * 14 + i)));
+                float x = m + (i - 3) * m * .12f; g.drawLine(x, m - h, x, m + h, p);
+              }
+              postInvalidateDelayed(33);
+            }
+          }
+          ORB
           cat > apk/app/src/main/java/com/rsai/app/KeepService.java <<'EOF'
           package com.rsai.app;
           import android.app.*;
