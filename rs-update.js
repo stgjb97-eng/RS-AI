@@ -20,7 +20,18 @@ body.home:not(.typing) #modes{display:flex}
 @keyframes rsp{50%{transform:scale(1.08)}}
 #call button{width:72px;height:72px;border-radius:50%;border:0;background:#e11d48;color:#fff;font-size:15px}
 #snap{background:#000}#snap video{width:100%;max-height:70%}#snap b{font-size:64px}`;
+css.textContent+=`
+html body .tiles{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+html body .tiles>button,html body .tiles #scr{position:static!important;display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:100%!important;min-width:0;height:84px!important;margin:0!important;padding:4px!important;font-size:12px!important;line-height:1.25;text-align:center}
+html body .tiles #scr{border:2px solid #4da3ff!important;border-radius:22px;background:#ffffff14;color:#fff}`;
 document.head.append(css);
+// screen share: first tile; turns the mic on by itself
+function placeShare(){const s=document.getElementById('scr'),t=document.querySelector('.tiles');if(!s||!t)return;
+ t.prepend(s);const old=s.onclick;
+ s.onclick=()=>{if(/বন্ধ/.test(s.textContent))return old();
+  const m=document.getElementById('mic');if(!m.className)m.click();
+  setTimeout(()=>{if(m.className)Android.shareScreen()},600)}}
+if(document.readyState==='complete')placeShare();else addEventListener('load',placeShare);
 const el=(id,html)=>{const d=document.createElement('div');d.id=id;d.innerHTML=html;return d};
 const get=id=>document.getElementById(id);
 
@@ -64,8 +75,11 @@ window.rsX={
   if(!Number.isInteger(h)||h<0||h>23||!Number.isInteger(m)||m<0||m>59)return 'invalid time';
   return window.Android?.alarm?(Android.alarm(h,m)?'alarm set':'failed'):'needs the app'},
  take_photo:a=>photo(a.front===true),
- navigate:a=>open('https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(a.place||'')),
- play_music:a=>open('https://open.spotify.com/search/'+encodeURIComponent(a.query||'')),
+ set_home:a=>{const t=(a.address||'').trim();if(!t)return 'ask for the home address';localStorage.setItem('rshome',t);return 'home saved'},
+ navigate:a=>{let p=(a.place||'').trim();if(/^(home|বাসা|বাড়ি|ঘর)$/i.test(p)){p=localStorage.getItem('rshome');if(!p)return 'home address not saved yet, ask the user for it and call set_home'}
+  return open('https://www.google.com/maps/dir/?api=1&dir_action=navigate&destination='+encodeURIComponent(p))},
+ play_music:a=>window.Android?.playSong?Android.playSong(a.query||''):open('https://www.youtube.com/results?search_query='+encodeURIComponent(a.query||'')),
+ voice_message:a=>window.Android?.voiceMessage?Android.voiceMessage(a.text||''):'needs the new APK',
  start_call:()=>{setTimeout(call);return 'call screen open'}
 };
 const S={type:'STRING'},B={type:'BOOLEAN'},I={type:'INTEGER'};
@@ -74,8 +88,10 @@ window.rsXT=[
  d('torch','Turn the phone flashlight on or off',{on:B},['on']),
  d('set_alarm','Set a phone alarm, 24-hour time',{hour:I,minute:I},['hour','minute']),
  d('take_photo','Take a photo after a 3 second countdown',{front:B}),
- d('navigate','Show Google Maps directions to a place',{place:S},['place']),
- d('play_music','Search a song or playlist on Spotify',{query:S},['query']),
+ d('navigate','Start Google Maps navigation. Use place "home" for the way home',{place:S},['place']),
+ d('set_home','Save the home address the user tells you',{address:S},['address']),
+ d('voice_message','Speak the text into an audio file and open WhatsApp to send it. The user picks the chat, or use phone_tap',{text:S},['text']),
+ d('play_music','Play a song, singer or playlist',{query:S},['query']),
  d('start_call','Open the call screen to talk like a phone call')
 ];
 })();
