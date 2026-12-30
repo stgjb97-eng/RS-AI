@@ -95,6 +95,8 @@ function guard(e,el,retry){
 document.addEventListener('click',e=>{const t=e.target;if(t.id==='img'||!isLocked(t))return;guard(e,t.closest('button')||t,x=>x.click())},true);
 /* ফ্রি প্ল্যানে শুধু কথা বলা: অ্যাপ খোলা, ছবি বানানো ইত্যাদি বন্ধ */
 window.rsVipActive=active;window.rsNeed=()=>popup();
+const NOPRO="You don't have a Premium Plan. Upgrade to Premium to unlock this feature.";
+window.rsRequire=run=>active()?run():refresh().then(ok=>active()?run():popup(ok?NOPRO:'VIP যাচাই করা যায়নি। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।'));
 const deny=()=>{popup();return 'এই সুবিধার জন্য VIP প্ল্যান লাগবে।'};
 const cmd=window.command;window.command=t=>active()?cmd(t):command_ok(t)?deny():null;
 for(const f of ['banana_','logo_','draw_']){const old=window[f];window[f]=(...x)=>active()?old(...x):Promise.resolve(deny())}

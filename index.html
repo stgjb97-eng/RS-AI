@@ -247,6 +247,7 @@ if(gname()&&!load('nickman',false)){nick=gname();store('nick',nick)}
 const p=document.querySelector('#hero p'),show=()=>p.textContent=(nick?nick+', ':'')+'আমি RS AI';show();
 window.rsName=()=>{const g=gname();if(g&&!load('nickman',false)){nick=g;store('nick',g);show();$('nkp').classList.remove('on')}};
 if(!nick)askBox('👤 আপনার ডাকনাম কী?','',v=>{nick=v;store('nick',v);show()});
+window.rsSetNick=v=>{nick=v;store('nick',v);store('nickman',true);show()};
 const b=document.createElement('button');b.textContent='👤 ডাকনাম বদলান';b.onclick=()=>{$('menu').classList.remove('on');askBox('👤 ডাকনাম বদলান',nick,v=>{nick=v;store('nick',v);store('nickman',true);show()})};$('menu').append(b);
 const f=window.fetch;window.fetch=(u,o)=>{if(o?.body&&String(u).includes('GenerateContent')){const j=JSON.parse(o.body),x=j.systemInstruction?.parts[0];if(x){x.text=x.text.replace('ব্যবহারকারীর নাম ARAFAT।',nick?'ব্যবহারকারীর ডাকনাম '+nick+'।':'')+' ব্যবহারকারী যে ভাষায় লেখে বা বলে, সেই ভাষাতেই উত্তর দাও।';o={...o,body:JSON.stringify(j)}}}return f(u,o)};
 if(window.Android){
