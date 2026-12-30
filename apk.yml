@@ -181,6 +181,9 @@ jobs:
             }
 
             class Bridge {
+              @JavascriptInterface public void quitApp() {
+                runOnUiThread(() -> { stopService(new android.content.Intent(MainActivity.this, KeepService.class)); finishAndRemoveTask(); });
+              }
               @JavascriptInterface public void openA11y() { startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
               @JavascriptInterface public String ctl(String cmd, int id, String text, boolean ok) {
                 if (RsControl.self == null) { openA11y(); return "Phone control is off. Accessibility settings were opened. Tell the user to turn on RS AI there."; }

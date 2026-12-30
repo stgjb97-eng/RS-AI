@@ -345,7 +345,7 @@ function connect(i){
   if(asleep){heard+=c?.inputTranscription?.text||'';if(/(আর\s*এস|\bR\.?\s?S\b|হে).{0,15}(চালু|ওপেন|open|উঠ|on\b)/i.test(heard))wake();else if(c?.turnComplete)heard='';return}
   if(!c)return;
   if(c.interrupted)quiet();
-  if(c.inputTranscription?.text){me+=c.inputTranscription.text;if(/আপলোড|upload/i.test(me))upAsk=true;if(askYes){if(/(^|\s)(না|থাক|no)(\s|$|।)/i.test(me))yes=false;else if(YES.test(me.normalize('NFC')))yes=true}$('st').textContent=me.slice(-120);if(/বন্ধ/.test(me)&&(/আর\s*এস|\bR\.?\s?S\b/i.test(me)||me.trim().length<25&&/বন্ধ\s*হ/.test(me))){opened=true;done();sleep();return}}
+  if(c.inputTranscription?.text){me+=c.inputTranscription.text;if(/আপলোড|upload/i.test(me))upAsk=true;if(askYes){if(/(^|\s)(না|থাক|no)(\s|$|।)/i.test(me))yes=false;else if(YES.test(me.normalize('NFC')))yes=true}$('st').textContent=me.slice(-120);if(/বন্ধ/.test(me)&&(/আর\s*এস|\bR\.?\s?S\b/i.test(me)||me.trim().length<25&&/বন্ধ\s*হ/.test(me))){opened=true;done();window.rsQuit?window.rsQuit():sleep();return}}
   c.modelTurn?.parts?.forEach(p=>p.inlineData&&play(p.inlineData.data));
   if(c.outputTranscription?.text){ai+=c.outputTranscription.text;$('st').textContent=ai.slice(-120)}
   if(c.turnComplete)done()};
@@ -442,10 +442,10 @@ async function ready(){say('মডেল প্রস্তুত হচ্ছ�
 async function enroll(chunks){const voiced=chunks.filter(x=>rms(x)>.006).slice(0,400);
  if(voiced.length<40)return say('পরিষ্কার কথা খুব কম পেয়েছি। আরেকটু জোরে বা লম্বা রেকর্ড দিন।');
  say('গলা যাচাই হচ্ছে…');try{prof=await embed(join(voiced));store('vp2',prof);store('vlock',true);$('vlock').checked=true;say('আপনার কণ্ঠ সেভ হয়েছে। ভয়েস লক চালু।');$('vlock').dispatchEvent(new Event('change'))}catch(e){say('কণ্ঠ সেভ হয়নি: '+e.message)}}
-$('vrec').onclick=async()=>{rsStop();busy(true);if(await ready())try{
- const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:false,voiceIsolation:true}}),c=new AudioContext({sampleRate:16000}),n=c.createScriptProcessor(2048,1,1),got=[];
+$('vrec').onclick=async()=>{rsStop();busy(true);try{
+ const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:false,voiceIsolation:true}}),c=new AudioContext({sampleRate:16000}),n=c.createScriptProcessor(2048,1,1),got=[];await c.resume();
  c.createMediaStreamSource(s).connect(n);n.connect(c.destination);n.onaudioprocess=e=>{const x=e.inputBuffer.getChannelData(0).slice();got.push(x);meter(Math.min(100,rms(x)*600));say('পড়তে থাকুন — আর '+Math.max(0,Math.ceil(20-got.length*.128))+' সেকেন্ড। দাগ নড়লে গলা শোনা যাচ্ছে।')};
- await new Promise(r=>setTimeout(r,20000));n.disconnect();s.getTracks().forEach(t=>t.stop());c.close();meter(0);await enroll(got)}catch(e){say('রেকর্ড হয়নি। মাইকের অনুমতি দেখুন।')}busy(false)};
+ await new Promise(r=>setTimeout(r,20000));n.disconnect();s.getTracks().forEach(t=>t.stop());c.close();meter(0);if(await ready())await enroll(got)}catch(e){say('রেকর্ড হয়নি। মাইকের অনুমতি দেখুন।')}busy(false)};
 $('vfile').onchange=async()=>{const file=$('vfile').files[0];if(!file)return;rsStop();busy(true);if(await ready()){const c=new AudioContext({sampleRate:16000});try{say('ফাইল পড়া হচ্ছে…');const a=(await c.decodeAudioData(await file.arrayBuffer())).getChannelData(0),l=[];for(let i=0;i+2048<=a.length;i+=2048)l.push(a.slice(i,i+2048));await enroll(l)}catch(e){say('এই ফাইলটা পড়া যায়নি। MP3, M4A বা WAV দিন।')}c.close()}$('vfile').value='';busy(false)};
 if(load('vlock',false))loadNet().catch(()=>{});
 $('vlock').onchange=()=>{if($('vlock').checked&&!prof){$('vlock').checked=false;$('vmsg').textContent='আগে আপনার ভয়েস রেকর্ড করুন।';return}store('vlock',$('vlock').checked);$('vmsg').textContent=$('vlock').checked?'অন: শুধু আপনার কথা শুনবে।':'অফ: যে কেউ কথা বললে শুনবে।'};$('vth').onchange=()=>store('vth2',+$('vth').value);
@@ -1357,4 +1357,5 @@ addEventListener('unhandledrejection',e=>show(e.reason?.message||e.reason));
 })();
 </script>
 <script src="rs-update.js"></script>
+<script src="rs-plus.js"></script>
 </body></html>
