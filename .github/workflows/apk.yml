@@ -34,6 +34,7 @@ jobs:
           cat > apk/app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
             <uses-permission android:name="android.permission.INTERNET"/>
+            <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
             <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
             <uses-permission android:name="com.android.alarm.permission.SET_ALARM"/>
             <uses-permission android:name="android.permission.READ_CONTACTS"/>
@@ -44,7 +45,6 @@ jobs:
             <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
             <uses-permission android:name="android.permission.WAKE_LOCK"/>
             <uses-permission android:name="android.permission.RECORD_AUDIO"/>
-            <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
             <uses-permission android:name="android.permission.CAMERA"/>
             <uses-feature android:name="android.hardware.camera" android:required="false"/>
             <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
@@ -163,6 +163,9 @@ jobs:
             login();
             }
 
+            @Override protected void onStart() { super.onStart(); Orb.visible(this, true); }
+            @Override protected void onStop() { Orb.visible(this, false); super.onStop(); }
+
             @Override protected void onResume() {
               super.onResume();
               String on = android.provider.Settings.Secure.getString(getContentResolver(), "enabled_notification_listeners");
@@ -181,13 +184,7 @@ jobs:
               super.onPause();
             }
 
-            @Override protected void onDestroy() { Orb.hide(); super.onDestroy(); }
             class Bridge {
-              @JavascriptInterface public void orb(float v, boolean ai) { runOnUiThread(() -> Orb.set(MainActivity.this, v, ai, hasWindowFocus())); }
-              @JavascriptInterface public String orbToggle() { return Orb.toggle(MainActivity.this); }
-              @JavascriptInterface public void quitApp() {
-                runOnUiThread(() -> { stopService(new android.content.Intent(MainActivity.this, KeepService.class)); Orb.hide(); finishAndRemoveTask(); });
-              }
               @JavascriptInterface public void openA11y() { startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
               @JavascriptInterface public String ctl(String cmd, int id, String text, boolean ok) {
                 if (RsControl.self == null) { openA11y(); return "Phone control is off. Accessibility settings were opened. Tell the user to turn on RS AI there."; }
@@ -219,8 +216,9 @@ jobs:
                 return e.getKey() + "-কে কল দিচ্ছি";
               }
 
-              @JavascriptInterface public void startBg() { run(null); }
-              @JavascriptInterface public void stopBg() { stopService(new Intent(MainActivity.this, KeepService.class)); }
+              @JavascriptInterface public void startBg() { run(null); runOnUiThread(() -> Orb.active(MainActivity.this, true)); }
+              @JavascriptInterface public void orb(float v, boolean ai) { Orb.level = Math.max(0, Math.min(1, v)); Orb.ai = ai; Orb.last = android.os.SystemClock.elapsedRealtime(); }
+              @JavascriptInterface public void stopBg() { stopService(new Intent(MainActivity.this, KeepService.class)); runOnUiThread(() -> Orb.active(MainActivity.this, false)); }
               @JavascriptInterface public void stopShare() { run("unshare"); }
               @JavascriptInterface public void shareScreen() {
                 runOnUiThread(() -> startActivityForResult(((android.media.projection.MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE)).createScreenCaptureIntent(), 4));
@@ -642,7 +640,7 @@ jobs:
               }
             }
 
-            @Override protected void onDestroy() { page = null; stopService(new Intent(this, KeepService.class)); tts.shutdown(); super.onDestroy(); }
+            @Override protected void onDestroy() { Orb.active(this, false); page = null; stopService(new Intent(this, KeepService.class)); tts.shutdown(); super.onDestroy(); }
           }
           EOF
           cat > apk/app/src/main/java/com/rsai/app/Voz.java <<'EOF'
@@ -976,74 +974,83 @@ jobs:
           import android.graphics.*;
           import android.net.Uri;
           import android.os.Build;
+          import android.os.SystemClock;
           import android.provider.Settings;
           import android.view.*;
 
           public class Orb extends View {
-            static Orb view; static float level; static boolean ai;
+            static volatile float level; static volatile boolean ai; static volatile long last;
+            static boolean on, shownApp = true, asked; static Orb view; static int posX = -1, posY = -1;
             final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG); float shown, dx, dy, sx, sy;
             Orb(Context c) { super(c); }
-            static String toggle(Activity a) {
-              if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(a)) {
-                a.startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + a.getPackageName())));
-                return "perm";
+
+            static void active(Activity a, boolean value) {
+              on = value;
+              if (on && shownApp && !asked && !Settings.canDrawOverlays(a)) {
+                asked = true;
+                try { a.startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + a.getPackageName()))); } catch (Exception e) {}
               }
-              SharedPreferences s = a.getSharedPreferences("rs_set", 0);
-              boolean on = !s.getBoolean("orb", false);
-              s.edit().putBoolean("orb", on).apply();
-              if (!on) a.runOnUiThread(Orb::hide);
-              return on ? "on" : "off";
+              update(a);
             }
-            static void hide() {
-              if (view == null) return;
-              ((WindowManager) view.getContext().getSystemService(Context.WINDOW_SERVICE)).removeView(view);
-              view = null;
-            }
-            static void set(Activity a, float v, boolean isAi, boolean focused) {
-              level = Math.max(0, Math.min(1, v)); ai = isAi;
-              if (focused || !a.getSharedPreferences("rs_set", 0).getBoolean("orb", false)
-                  || (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(a))) { hide(); return; }
-              if (view != null) return;
+            static void visible(Activity a, boolean value) { shownApp = value; update(a); }
+
+            static void update(Activity a) {
               final Context c = a.getApplicationContext();
               final WindowManager wm = (WindowManager) c.getSystemService(Context.WINDOW_SERVICE);
-              int size = (int) (96 * c.getResources().getDisplayMetrics().density);
+              if (!on || shownApp || !Settings.canDrawOverlays(c)) {
+                if (view != null) { wm.removeView(view); view = null; }
+                return;
+              }
+              if (view != null) return;
+              float d = c.getResources().getDisplayMetrics().density;
+              int size = (int) (72 * d);
+              if (posX < 0) { posX = (int) (8 * d); posY = (int) (260 * d); }
               final WindowManager.LayoutParams lp = new WindowManager.LayoutParams(size, size,
                   Build.VERSION.SDK_INT >= 26 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY : WindowManager.LayoutParams.TYPE_PHONE,
                   WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
-              lp.gravity = Gravity.TOP | Gravity.LEFT; lp.x = 40; lp.y = 500;
-              view = new Orb(c);
-              view.setOnTouchListener((w, e) -> {
-                Orb o = (Orb) w;
+              lp.gravity = Gravity.TOP | Gravity.LEFT; lp.x = posX; lp.y = posY;
+              final Orb o = new Orb(c);
+              o.setOnTouchListener((w, e) -> {
                 if (e.getAction() == MotionEvent.ACTION_DOWN) { o.sx = e.getRawX(); o.sy = e.getRawY(); o.dx = lp.x - o.sx; o.dy = lp.y - o.sy; }
-                else if (e.getAction() == MotionEvent.ACTION_MOVE) { lp.x = (int) (e.getRawX() + o.dx); lp.y = (int) (e.getRawY() + o.dy); wm.updateViewLayout(o, lp); }
+                else if (e.getAction() == MotionEvent.ACTION_MOVE && view == o) { lp.x = posX = (int) (e.getRawX() + o.dx); lp.y = posY = (int) (e.getRawY() + o.dy); wm.updateViewLayout(o, lp); }
                 else if (e.getAction() == MotionEvent.ACTION_UP && Math.hypot(e.getRawX() - o.sx, e.getRawY() - o.sy) < 20) {
                   Intent i = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
                   if (i != null) c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                 }
                 return true;
               });
-              wm.addView(view, lp);
+              try { wm.addView(o, lp); view = o; } catch (Exception e) {}
             }
+
             @Override protected void onDraw(Canvas g) {
-              float m = getWidth() / 2f, t = (System.currentTimeMillis() % 100000) / 1000f;
-              shown += (level - shown) * .3f;
+              long now = SystemClock.elapsedRealtime();
+              float m = getWidth() / 2f, t = (now % 100000) / 1000f;
+              float target = now - last < 400 ? level : 0;
+              shown += (target - shown) * (target > shown ? .45f : .15f);
               int main = ai ? 0xFFFF1F4B : 0xFF19D3FF, second = ai ? 0xFFFFD34D : 0xFF2F6BFF;
-              float r = m * (.52f + shown * .12f);
+              float r = m * (.42f + shown * .24f);
               p.setShader(null); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(m * .03f);
-              for (int k = 1; k <= 2; k++) { p.setColor(main); p.setAlpha(110 / k); g.drawCircle(m, m, Math.min(m - 3, r + m * .13f * k * (.6f + shown)), p); }
+              for (int k = 1; k <= 2; k++) { p.setColor(main); p.setAlpha(130 / k); g.drawCircle(m, m, Math.min(m - 3, r + m * .14f * k * (.5f + shown)), p); }
               for (int k = 0; k < 2; k++) {
-                g.save(); g.rotate((k == 0 ? 28 : -28) + (float) Math.sin(t * 2) * 8, m, m);
-                p.setColor(k == 0 ? main : second); g.drawOval(m * .08f, m * .62f, m * 1.92f, m * 1.38f, p); g.restore();
+                float turn = (k == 0 ? 30 : -30) + (float) Math.sin(t * 1.5f) * 10, w = Math.min(m - 6, r * 1.45f), h = r * .62f;
+                g.save(); g.rotate(turn, m, m);
+                p.setStyle(Paint.Style.STROKE); p.setColor(k == 0 ? main : second);
+                g.drawOval(m - w, m - h, m + w, m + h, p);
+                double q = t * 2.2 + k * Math.PI;
+                float x = m + w * (float) Math.cos(q), y = m + h * (float) Math.sin(q);
+                p.setStyle(Paint.Style.FILL); g.drawCircle(x, y, m * .075f, p);
+                p.setColor(Color.WHITE); g.drawCircle(x, y, m * .035f, p);
+                g.restore();
               }
-              p.setStyle(Paint.Style.FILL); p.setAlpha(255);
+              p.setStyle(Paint.Style.FILL); p.setColor(Color.WHITE);
               p.setShader(new RadialGradient(m - r * .35f, m - r * .35f, r * 1.7f, new int[]{Color.WHITE, main, second, 0xFF05102A}, new float[]{0, .3f, .65f, 1}, Shader.TileMode.CLAMP));
-              g.drawCircle(m, m, r, p); p.setShader(null); p.setColor(Color.WHITE);
-              p.setStrokeWidth(m * .06f); p.setStrokeCap(Paint.Cap.ROUND);
+              g.drawCircle(m, m, r, p); p.setShader(null);
+              p.setStrokeWidth(r * .11f); p.setStrokeCap(Paint.Cap.ROUND);
               for (int i = 0; i < 7; i++) {
-                float h = m * (.04f + shown * .3f * (1 - Math.abs(i - 3) / 5f) * (.7f + .3f * (float) Math.sin(t * 14 + i)));
-                float x = m + (i - 3) * m * .12f; g.drawLine(x, m - h, x, m + h, p);
+                float h = r * (.07f + shown * .55f * (1 - Math.abs(i - 3) / 5f) * (.7f + .3f * (float) Math.sin(t * 14 + i * 1.3f)));
+                float x = m + (i - 3) * r * .21f; g.drawLine(x, m - h, x, m + h, p);
               }
-              postInvalidateDelayed(33);
+              postInvalidateDelayed(16);
             }
           }
           ORB
