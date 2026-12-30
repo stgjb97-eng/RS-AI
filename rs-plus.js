@@ -31,6 +31,12 @@ let done=false;const t=setInterval(()=>{const h=[...D.querySelectorAll('body *')
 const box=h.nextElementSibling?.classList.contains('f')?h.parentElement:h.closest('div');box.before(card);box.style.display='none';
 const list=chips();if(list.length){list.forEach(b=>{const v=E('button','',b.textContent);v.onclick=()=>b.click();card.append(v)});const row=list[0].parentElement;new IntersectionObserver(a=>row.style.visibility=a[0].isIntersecting?'hidden':'').observe(card)}},800);
 
+/* অ্যাপের বাইরের ভাসমান বল */
+if(window.Android?.orbToggle){const b=E('button','','🔵 বাইরের ভাসমান বল চালু / বন্ধ');b.onclick=()=>{const r=Android.orbToggle();alert(r==='perm'?'"Display over other apps" অনুমতি দিন, তারপর ফিরে এসে আবার চাপুন।':r==='on'?'ভাসমান বল চালু হয়েছে।':'ভাসমান বল বন্ধ হয়েছে।')};card.append(b);
+let mic=0,last=0;const buf=new Float32Array(512),rms=a=>Math.sqrt(a.reduce((s,x)=>s+x*x,0)/a.length);
+const push=()=>{const ai=$('mic')?.className==='talk';let v=mic;if(ai&&window.outAn){outAn.getFloatTimeDomainData(buf);v=rms(buf)}Android.orb(Math.min(1,v*7),ai);mic*=.5;last=Date.now()};
+const gate=window.voiceGate;if(gate)window.voiceGate=(f,send)=>{mic=rms(f);if(Date.now()-last>80)push();return gate(f,send)};
+setInterval(()=>{if(Date.now()-last>400)push()},500)}
 /* পুরোপুরি বন্ধ */
 window.rsQuit=()=>{window.rsStop?.();o.remove();const u=new SpeechSynthesisUtterance('ভাই যান, আমি এখন বন্ধ হয়ে যাচ্ছি।');u.lang='bn-BD';if(!window.Android)try{speechSynthesis.speak(u)}catch(e){}
 window.Android?.speak?.(u.text);setTimeout(()=>window.Android?.quitApp?window.Android.quitApp():window.close(),3500)};
