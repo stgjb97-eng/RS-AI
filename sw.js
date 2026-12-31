@@ -1,5 +1,5 @@
 // RS AI offline app shell. Cache local app files; AI API calls still require internet.
-const C='rs-v3';
+const C='rs-v4';
 const FILES=['./','./index.html','./rs-hub.js','./premium.js','./qa.js','./offline.js','./sw.js','./manifest.webmanifest','./rs-ai-logo.jpg','./rs-vip.jpg','./chat.png','./home.png','./preview.png'];
 self.addEventListener('install',e=>{
   e.waitUntil(caches.open(C).then(async c=>{
