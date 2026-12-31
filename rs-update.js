@@ -6,9 +6,9 @@ body.home{background:#000 url(home-bg.jpg) center/cover fixed!important}
 body.home header,body.home main,body.home section,body.home #hero,body.home #bar,body.home #st{background-color:transparent!important}
 body nav [data-t="chat"],body nav #navset{font-size:0!important;display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:3px}
 body nav [data-t="chat"]>*,body nav #navset>*{display:none!important}
-body nav [data-t="chat"]::before,body nav #navset::before{content:""!important;display:block;width:28px;height:28px;background:url(icon-home.png) center/contain no-repeat!important;-webkit-mask:none!important;mask:none!important}
+body nav [data-t="chat"]::before,body nav #navset::before{content:""!important;display:block;width:28px;height:28px;background:url(icon-home.png?v=2) center/contain no-repeat!important;-webkit-mask:none!important;mask:none!important}
 body nav [data-t="chat"]::after{content:"হোম";font-size:11px}
-body nav #navset::before{width:34px;height:34px;background-image:url(icon-settings.png)!important}
+body nav #navset::before{width:28px;height:28px;background-image:url(icon-settings.png?v=2)!important}
 body nav #navset::after{content:none!important}
 #modes{display:none;gap:8px;justify-content:center;padding:6px 8px}
 body.home:not(.typing) #modes{display:flex}
