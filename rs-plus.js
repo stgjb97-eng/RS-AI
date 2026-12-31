@@ -28,8 +28,9 @@ const F=[
 ['ভবিষ্যৎ কাজ','রিমাইন্ডার','M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',()=>window.go('tasks'),1],
 ['স্মার্ট স্কিল','স্মার্ট টুলস','M13 3L5 13h6l-1 8 8-11h-6z',()=>window.go('tools'),1],
 ['স্ক্যান','ছবি দিয়ে প্রশ্ন','M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3M8 12h8',tap('scan'),1]];
-if(A?.openA11y)F.push(['ফোন কন্ট্রোল','অ্যাপ ও স্ক্রিন চালানো','M7 3h10v18H7zM11 18h2',()=>A.openA11y(),1]);
+if(A?.openA11y)F.push(['ফোন কন্ট্রোল','অ্যাপ ও স্ক্রিন চালানো','M7 3h10v18H7zM11 18h2',()=>{if(confirm('ফোনের Accessibility সেটিংস খুলব?'))A.openA11y()},1]);
 if(A?.getReply)F.push(['অটো রিপ্লাই','মেসেজের উত্তর','M4 5h16v11H9l-5 4z',toSet('#rsmsg'),1]);
+F.push(['ভয়েস লক','শুধু আপনার কণ্ঠ শুনবে','M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z',()=>[...D.querySelectorAll('button')].find(b=>b.textContent.includes('আমার ভয়েস রেকর্ড'))?.click(),0]);
 function skills(){$('rsk')?.remove();const s=E('div');s.id='rsk';
  const head=E('div','rsh'),x=E('button','','← ব্যাক');x.onclick=()=>s.remove();head.append(x,E('h2','','RS Skill'));s.append(head);
  for(const [title,pro] of [['ফ্রি ফিচার',0],['প্রিমিয়াম ফিচার',1]]){const g=E('div','rsg');s.append(E('h3',pro?'pro':'',title),g);

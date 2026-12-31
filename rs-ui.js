@@ -4,11 +4,11 @@ const D=document,H=D.documentElement;
 D.head.append(Object.assign(D.createElement('style'),{textContent:`
 html.rs-light,html.rs-light body{background:#f3f5fc!important;color:#14162b;color-scheme:light}
 html.rs-light body{--bg:#f3f5fc;--card:#fff;--line:#cfd4ea;--tx:#14162b;background-image:none!important}
-html.rs-amoled,html.rs-amoled body{--bg:#000;--card:#000;background:#000!important}
+html.rs-amoled body:not(.home){--bg:#000;--card:#000;background:#000!important}
 html.rs-light [data-s]{background:#fff!important;border-color:#cfd4ea!important}
 html.rs-light [data-t2]{color:#14162b!important;-webkit-text-fill-color:#14162b!important}
 html.rs-light input::placeholder,html.rs-light textarea::placeholder{color:#666c85!important}
-html.rs-amoled [data-s]{background:#000!important}
+html.rs-amoled body:not(.home) [data-s]{background:#000!important}
 html.rs-light #key{background:#f3f5fc!important}
 #globe{display:block;margin:auto;width:auto!important;max-width:88%;max-height:34vh;aspect-ratio:1;border-radius:50%;transition:filter .3s,transform .3s}
 body[data-vs=listen] #globe{filter:drop-shadow(0 0 22px #19e3ff);transform:scale(1.05)}
@@ -50,3 +50,10 @@ D.head.append(Object.assign(D.createElement('style'),{textContent:`
 set.addEventListener('click',e=>e.target.closest('h3')?.classList.toggle('open'));
 setTimeout(()=>{const b=D.getElementById('rsui');if(b)b.before(Object.assign(D.createElement('h3'),{textContent:'ভয়েস মোড ও থিম'}))},1500);
 })();
+// রঙিন কার্ড ডিজাইন
+document.head.append(Object.assign(document.createElement('style'),{textContent:`
+#rsk .rsg button,#set h3{color:#fff!important;-webkit-text-fill-color:#fff;border:1px solid #ffffff40!important;background:linear-gradient(145deg,#155e75,#1e2a78)!important;box-shadow:0 6px 18px #0006}
+#rsk .rsg button *{color:#fff!important;-webkit-text-fill-color:#fff}
+#rsk .rsg button:nth-child(4n+2),#set h3:nth-of-type(4n+2){background:linear-gradient(145deg,#8a5a09,#4a2306)!important}
+#rsk .rsg button:nth-child(4n+3),#set h3:nth-of-type(4n+3){background:linear-gradient(145deg,#5b21b6,#2a1259)!important}
+#rsk .rsg button:nth-child(4n),#set h3:nth-of-type(4n){background:linear-gradient(145deg,#0f6b45,#063324)!important}`}));
