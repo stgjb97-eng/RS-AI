@@ -1,6 +1,6 @@
 // RS AI offline app shell. Cache local app files; AI API calls still require internet.
-const C='rs-v4';
-const FILES=['./','./index.html','./rs-hub.js','./premium.js','./qa.js','./offline.js','./sw.js','./manifest.webmanifest','./rs-ai-logo.jpg','./rs-vip.jpg','./chat.png','./home.png','./preview.png'];
+const C='rs-v5';
+const FILES=['./','./index.html','./rs-hub.js','./rs-account.js','./premium.js','./qa.js','./offline.js','./sw.js','./manifest.webmanifest','./rs-ai-logo.jpg','./rs-vip.jpg','./chat.png','./home.png','./preview.png'];
 self.addEventListener('install',e=>{
   e.waitUntil(caches.open(C).then(async c=>{
     await Promise.all(FILES.map(async f=>{try{const r=await fetch(f,{cache:'reload'});if(r.ok)await c.put(f,r)}catch(_){}}));
