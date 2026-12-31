@@ -109,7 +109,7 @@ body:has(#set.on) #rsorb{right:6px;bottom:calc(var(--navh,90px) + 10px);width:52
 /* অ্যাপের বাইরের ভাসমান বল */
 if(window.Android?.orbToggle){const b=E('button','','🔵 বাইরের ভাসমান বল চালু / বন্ধ');b.onclick=()=>{const r=Android.orbToggle();alert(r==='perm'?'"Display over other apps" অনুমতি দিন, তারপর ফিরে এসে আবার চাপুন।':r==='on'?'ভাসমান বল চালু হয়েছে।':'ভাসমান বল বন্ধ হয়েছে।')};b.className='rsopen';find.before(b);
 let mic=0,last=0;const buf=new Float32Array(512),rms=a=>Math.sqrt(a.reduce((s,x)=>s+x*x,0)/a.length);
-const push=()=>{const ai=$('mic')?.className==='talk';let v=mic;if(ai&&window.outAn){outAn.getFloatTimeDomainData(buf);v=rms(buf)}Android.orb(Math.min(1,v*7),ai);mic*=.5;last=Date.now()};
+const push=()=>{const ai=$('mic')?.className==='talk';let v=mic;if(ai&&window.outAn){outAn.getFloatTimeDomainData(buf);v=rms(buf)}Android.orb(Math.min(1,Math.sqrt(v*6)),ai);mic*=.5;last=Date.now()};
 const gate=window.voiceGate;if(gate)window.voiceGate=(f,send)=>{mic=rms(f);if(Date.now()-last>80)push();return gate(f,send)};
 setInterval(()=>{if(Date.now()-last>400)push()},500)}
 /* পুরোপুরি বন্ধ */

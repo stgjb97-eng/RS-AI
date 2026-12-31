@@ -41,3 +41,12 @@ setInterval(()=>{const c=D.getElementById('mic')?.className,t=D.getElementById('
   const s=/সংযোগ/.test(t)||(typeof busy!=='undefined'&&busy)?'busy':c==='talk'||c==='listen'?c:'idle';
   if(D.body.dataset.vs!==s)D.body.dataset.vs=s},200);
 })();
+// সেটিংস: ক্যাটাগরিতে চাপলে খোলে
+(()=>{const D=document,set=D.getElementById('set');if(!set)return;
+D.head.append(Object.assign(D.createElement('style'),{textContent:`
+#set h3{display:flex;justify-content:space-between;align-items:center;min-height:52px;padding:0 16px;margin:10px 0 0;border-radius:16px;border:1px solid #8888aa55;font-size:16px;cursor:pointer}
+#set h3::after{content:'›';font-size:24px}#set h3.open::after{transform:rotate(90deg)}
+#set h3:not(.open)+*{display:none!important}`}));
+set.addEventListener('click',e=>e.target.closest('h3')?.classList.toggle('open'));
+setTimeout(()=>{const b=D.getElementById('rsui');if(b)b.before(Object.assign(D.createElement('h3'),{textContent:'ভয়েস মোড ও থিম'}))},1500);
+})();

@@ -718,7 +718,7 @@ jobs:
                 if (r != round) return;
                 if (sound != null && play(sound, r)) { if (ok != null) ok.run(); return; }
                 if (!"off".equals(id) && !"UnknownHostException".equals(why)) new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> android.widget.Toast.makeText(c, "ফিলিংস কণ্ঠ চলেনি: " + why, android.widget.Toast.LENGTH_LONG).show());
-                if (!"off".equals(id) && !"UnknownHostException".equals(why) && !key.isEmpty()) return;
+                
                 String want = c.getSharedPreferences("rs_voice", 0).getString("name", "");
                 for (Voice v : voices(tts)) if (v.getName().equals(want)) { tts.setVoice(v); break; }
                 tts.setPitch(1.25f);
@@ -1028,7 +1028,7 @@ jobs:
               float target = now - last < 400 ? level : 0;
               shown += (target - shown) * (target > shown ? .45f : .15f);
               int main = ai ? 0xFFFF1F4B : 0xFF19D3FF, second = ai ? 0xFFFFD34D : 0xFF2F6BFF;
-              float r = m * (.42f + shown * .24f);
+              float r = m * (.32f + shown * .42f);
               p.setShader(null); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(m * .03f);
               for (int k = 1; k <= 2; k++) { p.setColor(main); p.setAlpha(130 / k); g.drawCircle(m, m, Math.min(m - 3, r + m * .14f * k * (.5f + shown)), p); }
               for (int k = 0; k < 2; k++) {

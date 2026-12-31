@@ -694,7 +694,7 @@ async function sync(){
   keep();draw_list();say('✓ Gmail-এ সেভ আছে');
    /* আগের অ্যাকাউন্ট আইডি ফিরিয়ে আনা */
    if(saved&&saved!==localStorage.getItem('vipuid')){localStorage.setItem('vipuid',saved);localStorage.removeItem('vipuntil');location.reload()}
- }catch(e){say('সেভ হয়নি: '+e.message)}
+ }catch(e){say('সেভ হয়নি: '+(/has not been used|disabled/.test(e.message)?'Google Drive API চালু করা নেই':e.message))}
  running=false;if(again){again=false;later()}}
 keep();draw_list();account();later();
 })();
