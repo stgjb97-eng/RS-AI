@@ -2,35 +2,53 @@
 const get=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},put=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){alert('সেভ হয়নি')}};
 D.head.append(mk('style',{textContent:`#rsx{position:fixed;inset:0;z-index:99999;background:#000;color:#fff;overflow:auto;padding:16px}
 #rsx button,#rsx input,#rsx select{font:inherit;color:#fff;background:#17132b;border:1px solid #6d4aff;border-radius:12px;padding:10px;margin:4px 0;max-width:100%}
+#rsx input[type=color]{padding:2px;width:72px;height:40px;flex:none}
 #rsx .row2{display:flex;gap:8px;align-items:center;justify-content:space-between}
-#rsglow{position:fixed;inset:0;pointer-events:none;z-index:100000;border:3px solid;border-image:linear-gradient(135deg,var(--a),var(--b),var(--a)) 1;box-shadow:inset 0 0 18px var(--a);opacity:var(--o)}
-#rsglow.flow{animation:rsh var(--s) linear infinite}#rsglow.pulse{animation:rsp var(--s) ease-in-out infinite}
-@keyframes rsh{to{filter:hue-rotate(360deg)}}@keyframes rsp{50%{opacity:.15}}`}));
+@property --ang{syntax:'<angle>';inherits:true;initial-value:0deg}
+#rsglow{position:fixed;inset:0;pointer-events:none;z-index:100000;opacity:var(--o)}#rsglow[hidden]{display:none}
+#rsglow::before,#rsglow::after{content:'';position:absolute;inset:0;border-radius:22px;padding:var(--w);background:conic-gradient(from var(--ang),var(--c));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
+#rsglow::after{padding:calc(var(--w)*3);opacity:.3}
+#rsglow.spin{animation:rsa var(--s) linear infinite}#rsglow.pulse{animation:rsa var(--s) linear infinite,rsp 2s ease-in-out infinite}#rsglow.rain{animation:rsa var(--s) linear infinite,rsh calc(var(--s)*2) linear infinite}
+@keyframes rsa{to{--ang:360deg}}
+@keyframes rsh{to{filter:hue-rotate(360deg)}}@keyframes rsp{50%{opacity:.25}}`}));
 const glow=mk('div',{id:'rsglow'});D.body.append(glow);
-let L=get('rs_rgb',{on:false,style:'flow',a:'#8b3dff',b:'#1e90ff',speed:6,o:.8});
-const paint=()=>{glow.hidden=!L.on;glow.className=L.style;for(const[k,v]of[['--a',L.a],['--b',L.b],['--s',L.speed+'s'],['--o',L.o]])glow.style.setProperty(k,v)};paint();
+const DEF={on:true,mode:'seven',fx:'spin',a:'#8b3dff',b:'#1e90ff',c:'#00e5ff',speed:5,o:.9,w:3};let L={...DEF,...get('rs_rgb2',{})};
+const SEVEN='#ff1744,#ff8a00,#ffea00,#00e676,#00e5ff,#2979ff,#a020f0,#ff1744';
+const paint=()=>{glow.hidden=!L.on;glow.className=L.fx==='spin'&&L.mode==='rain'?'rain':L.fx;const c=L.mode==='one'?`${L.a},${L.a}`:L.mode==='custom'?`${L.a},${L.b},${L.c},${L.a}`:SEVEN;
+for(const[k,v]of[['--c',c],['--s',L.speed+'s'],['--o',L.o],['--w',L.w+'px']])glow.style.setProperty(k,v)};paint();
 let stop=()=>{};
 const close=()=>{stop();stop=()=>{};q('#rsx')?.remove()};
 const page=title=>{close();const s=mk('div',{id:'rsx'},mk('button',{textContent:'← ব্যাক',onclick:close}),mk('h2',{textContent:title}));D.body.append(s);return s};
 const field=(label,el)=>mk('label',{className:'row2'},label,el);
-function rgb(){const s=page('RGB লাইটিং');const bind=(label,key,el)=>{if(el.type==='checkbox')el.checked=L[key];else el.value=L[key];el.oninput=()=>{L[key]=el.type==='checkbox'?el.checked:el.value;put('rs_rgb',L);paint()};s.append(field(label,el))};
-bind('চালু','on',mk('input',{type:'checkbox'}));
-bind('স্টাইল','style',mk('select',{},...[['flow','রংধনু'],['pulse','পালস'],['still','স্থির']].map(([v,t])=>mk('option',{value:v,textContent:t}))));
-bind('রং ১','a',mk('input',{type:'color'}));bind('রং ২','b',mk('input',{type:'color'}));
-bind('চক্রের সময় (সেকেন্ড)','speed',mk('input',{type:'range',min:2,max:15}));bind('উজ্জ্বলতা','o',mk('input',{type:'range',min:.2,max:1,step:.1}))}
+function rgb(){const s=page('RGB লাইটিং');const bind=(label,key,el)=>{if(el.type==='checkbox')el.checked=L[key];else el.value=L[key];el.oninput=()=>{L[key]=el.type==='checkbox'?el.checked:el.value;put('rs_rgb2',L);paint()};s.append(field(label,el))};
+const sel=o=>mk('select',{},...o.map(([v,t])=>mk('option',{value:v,textContent:t}))),range=(min,max,step=1)=>mk('input',{type:'range',min,max,step});
+bind('চালু','on',mk('input',{type:'checkbox'}));bind('রঙের মোড','mode',sel([['seven','সাত রং'],['rain','রেইনবো'],['one','এক রং'],['custom','নিজের রং']]));
+bind('ইফেক্ট','fx',sel([['spin','ঘূর্ণন'],['pulse','পালস'],['still','স্থির']]));
+for(const[k,t]of[['a','রং ১ (এক রং মোডেও)'],['b','রং ২'],['c','রং ৩']])bind(t,k,mk('input',{type:'color'}));
+bind('এক পাকের সময় (সেকেন্ড)','speed',range(2,15));bind('উজ্জ্বলতা','o',range(.2,1,.1));bind('বর্ডারের পুরুত্ব','w',range(1,8));
+s.append(mk('button',{textContent:'ডিফল্টে ফিরুন',onclick:()=>{L={...DEF};put('rs_rgb2',L);paint();rgb()}}))}
 function reminders(){const s=page('রিমাইন্ডার'),text=mk('input',{placeholder:'কী মনে করাব?'}),at=mk('input',{type:'datetime-local'}),list=mk('div');let edit=null;
 const draw=()=>{list.replaceChildren(...get('rs_rem',[]).sort((a,b)=>a.at-b.at).map(r=>mk('div',{className:'row2'},`${r.text} — ${new Date(r.at).toLocaleString('bn-BD')}${r.done?' ✓':''}`,mk('span',{},
 mk('button',{textContent:'✎',onclick:()=>{edit=r.id;text.value=r.text;at.value=new Date(r.at-new Date(r.at).getTimezoneOffset()*6e4).toISOString().slice(0,16)}}),
+mk('button',{textContent:'⏰ ফোন অ্যালার্ম',onclick:()=>{const d=new Date(r.at),n=r.at-Date.now();if(!window.Android?.alarm)return alert('শুধু Android অ্যাপে কাজ করে');if(n<0||n>864e5)return alert('শুধু আগামী ২৪ ঘণ্টার সময় দিন');alert(Android.alarm(d.getHours(),d.getMinutes())?'ফোনে অ্যালার্ম সেটের অনুরোধ পাঠানো হয়েছে। Clock অ্যাপে দেখে নিন।':'অ্যালার্ম সেট হয়নি')}}),
 mk('button',{textContent:'🗑',onclick:()=>{put('rs_rem',get('rs_rem',[]).filter(x=>x.id!==r.id));draw()}})))))};
-s.append(mk('p',{textContent:'অ্যাপ খোলা থাকলে রিমাইন্ডার দেখাবে।'}),text,at,mk('button',{textContent:'সেভ করুন',onclick:()=>{const t=new Date(at.value).getTime();if(!text.value.trim()||!t)return alert('লেখা ও সময় দিন');
+s.append(mk('p',{textContent:'অ্যাপ বন্ধ থাকলেও বাজাতে ⏰ চাপুন। এডিট বা ডিলিট করলে ফোনের অ্যালার্ম আলাদা করে বদলাবেন।'}),text,at,mk('button',{textContent:'সেভ করুন',onclick:()=>{const t=new Date(at.value).getTime();if(!text.value.trim()||!t)return alert('লেখা ও সময় দিন');
 put('rs_rem',[...get('rs_rem',[]).filter(x=>x.id!==edit),{id:edit||Date.now(),text:text.value.trim(),at:t}]);edit=null;text.value=at.value='';draw()}}),list);draw()}
 setInterval(()=>{const a=get('rs_rem',[]),r=a.find(x=>!x.done&&x.at<=Date.now());if(r){r.done=true;put('rs_rem',a);navigator.vibrate?.(600);alert('⏰ '+r.text)}},5000);
-function recorder(){const s=page('ভয়েস রেকর্ডিং'),out=mk('audio',{controls:true}),b=mk('button',{textContent:'● রেকর্ড শুরু'});let rec,live=true;
+const db=()=>new Promise((ok,no)=>{const r=indexedDB.open('rs_rec',1);r.onupgradeneeded=()=>r.result.createObjectStore('r',{keyPath:'id'});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+const tx=async(mode,fn)=>{const d=await db();return new Promise((ok,no)=>{const t=d.transaction('r',mode),r=fn(t.objectStore('r'));t.oncomplete=()=>ok(r.result);t.onerror=t.onabort=()=>no(t.error)})};
+function recorder(){const s=page('ভয়েস রেকর্ডিং'),b=mk('button',{textContent:'● রেকর্ড শুরু'}),list=mk('div');let rec,live=true;
+const draw=async()=>{const a=await tx('readonly',o=>o.getAll());list.replaceChildren(...a.reverse().map(r=>mk('div',{},new Date(r.id).toLocaleString('bn-BD'),mk('div',{className:'row2'},mk('audio',{controls:true,src:URL.createObjectURL(r.blob)}),mk('button',{textContent:'🗑',onclick:async()=>{if(confirm('ডিলিট করবেন?')){await tx('readwrite',o=>o.delete(r.id));draw()}}})))))};
 const end=()=>{if(rec?.state==='recording')rec.stop()};stop=()=>{live=false;end()};
 b.onclick=async()=>{if(rec?.state==='recording')return end();b.disabled=true;try{const m=await navigator.mediaDevices.getUserMedia({audio:true});if(!live)return m.getTracks().forEach(t=>t.stop());const c=[];rec=new MediaRecorder(m);rec.ondataavailable=e=>c.push(e.data);
-rec.onstop=()=>{out.src=URL.createObjectURL(new Blob(c,{type:rec.mimeType}));m.getTracks().forEach(t=>t.stop());b.textContent='● রেকর্ড শুরু'};rec.start();b.textContent='■ থামান'}catch(e){alert('মাইক চালু হয়নি: '+e.name)}b.disabled=false};s.append(b,out)}
+rec.onstop=async()=>{m.getTracks().forEach(t=>t.stop());b.textContent='● রেকর্ড শুরু';try{await tx('readwrite',o=>o.put({id:Date.now(),blob:new Blob(c,{type:rec.mimeType})}));draw()}catch(e){alert('সেভ হয়নি')}};rec.start();b.textContent='■ থামান'}catch(e){alert('মাইক চালু হয়নি: '+e.name)}b.disabled=false};s.append(b,list);draw()}
+function perms(){const s=page('পারমিশন ও ফ্লোটিং অরব'),A=window.Android,btn=(t,f)=>s.append(mk('button',{textContent:t,onclick:f}),mk('br'));
+btn('মাইক অনুমতি পরীক্ষা',()=>navigator.mediaDevices.getUserMedia({audio:true}).then(m=>{m.getTracks().forEach(t=>t.stop());alert('মাইক চালু আছে ✓')},()=>alert('ফোনের Settings থেকে অনুমতি দিন')));
+if(!A)return s.append(mk('p',{textContent:'বাকি সুবিধা শুধু Android অ্যাপে।'}));
+if(A.openA11y)btn('Accessibility সেটিংস (ফোন কন্ট্রোল)',()=>A.openA11y());
+if(A.startBg){btn('ফ্লোটিং অরব ও ব্যাকগ্রাউন্ড চালু',()=>A.startBg());btn('বন্ধ করুন',()=>A.stopBg())}}
 function nick(){const s=page('ডাকনাম'),i=mk('input',{value:get('nick','')});s.append(i,mk('button',{textContent:'সেভ',onclick:()=>{const v=i.value.trim();if(!v)return;window.rsSetNick?window.rsSetNick(v):put('nick',v);alert('সেভ হয়েছে')}}))}
-const cards=[['RGB লাইটিং',rgb],['রিমাইন্ডার (সময়সহ)',reminders],['ভয়েস রেকর্ডিং',recorder],['ডাকনাম বদলান',nick]];
+const cards=[['RGB লাইটিং',rgb],['রিমাইন্ডার (সময়সহ)',reminders],['ভয়েস রেকর্ডিং',recorder],['ডাকনাম বদলান',nick],['পারমিশন ও ফ্লোটিং অরব',perms]];
 let from=false;
 new MutationObserver(()=>{const s=q('#rsk');if(!s||s.dataset.x)return;s.dataset.x=1;from=false;s.querySelector('h2').textContent='RS AI SKILLS';
 const g=mk('div',{className:'rsg'},...cards.map(([n,f])=>mk('button',{onclick:f},mk('b',{textContent:n}))));s.append(mk('h3',{textContent:'নতুন টুল'}),g);
