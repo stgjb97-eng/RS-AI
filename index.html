@@ -358,18 +358,20 @@ function connect(i){
 window.rsStop=()=>{if(on)stop()};
 window.rsFrame=d=>{if(on&&!asleep&&ws?.readyState===1)ws.send(JSON.stringify({realtimeInput:{video:{data:d,mimeType:'image/jpeg'}}}))};
 $('mic').onclick=async()=>{
- if(on&&asleep)return wake();if(on)return stop();asleep=false;
+ const sid=window.rsSid=(window.rsSid||0)+1;
+  if(on&&asleep)return wake();if(on)return stop();asleep=false;
  if(!gkey){$('key').classList.add('on');return}
  on=true;window.Android?.startBg?.();go('chat');hush();state('','সংযোগ হচ্ছে...');
  try{
   outC=new AudioContext();inC=new AudioContext({sampleRate:16000});
   mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:false,voiceIsolation:true}});
+   if(!on||sid!==window.rsSid){mic.getTracks().forEach(t=>t.stop());return}
   node=inC.createScriptProcessor(2048,1,1);inC.createMediaStreamSource(mic).connect(node);node.connect(inC.destination);
   let gain=1;const send=raw=>{if(ws?.readyState!==1)return;let pk=0;for(const v of raw)pk=Math.max(pk,Math.abs(v));if(pk>.01)gain=Math.min(2.5,.6*gain+.4*Math.max(1,.5/pk));const f=raw.map(v=>v*gain);const p=new Int16Array(f.length);f.forEach((v,i)=>p[i]=Math.max(-1,Math.min(1,v))*32767);ws.send(JSON.stringify({realtimeInput:{audio:{data:b64(p.buffer),mimeType:'audio/pcm;rate=16000'}}}))};
   node.onaudioprocess=e=>voiceGate(e.inputBuffer.getChannelData(0),send);
   outC.an=outC.createAnalyser();outC.an.fftSize=512;outC.an.connect(outC.destination);window.outAn=outC.an;
   connect(0);
- }catch(e){stop('মাইক চালু হয়নি। নতুন APK ইনস্টল করে মাইক অনুমতি দিন।')}
+ }catch(e){if(sid!==window.rsSid||!on)return;stop('মাইক চালু হয়নি। নতুন APK ইনস্টল করে মাইক অনুমতি দিন।')}
 };
 })();
 </script>

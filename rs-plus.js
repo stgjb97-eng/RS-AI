@@ -122,7 +122,7 @@ window.Android?.speak?.(u.text);setTimeout(()=>window.Android?.quitApp?window.An
 const D=document,MODES=['সহকারী','সঙ্গী','শান্ত','উৎসাহ','কল'];
 const E=(t,c,x)=>{const e=D.createElement(t);if(c)e.className=c;if(x)e.textContent=x;return e};
 D.head.append(E('style','',`
-#globe,#planet,#modes{display:none!important}
+#planet,#modes{display:none!important}
 #rsorb{display:none!important}
 #rsui{margin:12px 0;padding:14px;border-radius:20px;background:#ffffff0d;border:1px solid #4cc9ff55;box-shadow:0 0 16px #4cc9ff22;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);color:#fff}
 #rsui h4{margin:0 0 8px;font-size:14px;color:#9fdcff}
@@ -135,11 +135,6 @@ html body #set input[type=checkbox]::after{content:''!important;position:absolut
 html body #set input[type=checkbox]:checked{background:#12a150!important;border-color:#3ee08a!important}
 html body #set input[type=checkbox]:checked::after{left:25px!important;background:#fff!important}
 #set.on{padding-right:14px!important}.rs-hide{display:none!important}
-html.rs-amoled,html.rs-amoled body{--bg:#000;--card:#000;background:#000!important}
-html.rs-amoled :is(header,nav,#set,#chat,main,.card,#rsk,#rsui,.tiles>button){background:#000!important}
-html.rs-light{filter:invert(1) hue-rotate(180deg);background:#090b14}
-html.rs-light body{background:#090b14!important}
-html.rs-light :is(img,video,canvas,#rsorb){filter:invert(1) hue-rotate(180deg)}
 .rs-err summary{color:#ff8a8a;min-height:32px}.rs-err div{font-size:11px;opacity:.7;word-break:break-all}`));
 
 let theme='dark';try{theme=localStorage.getItem('rstheme')||theme}catch(e){}
