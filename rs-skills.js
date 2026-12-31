@@ -5,17 +5,19 @@ D.head.append(mk('style',{textContent:`#rsx{position:fixed;inset:0;z-index:99999
 #rsx input[type=color]{padding:2px;width:72px;height:40px;flex:none}
 #rsx .row2{display:flex;gap:8px;align-items:center;justify-content:space-between}
 @property --ang{syntax:'<angle>';inherits:true;initial-value:0deg}
-#rsglow{position:fixed;inset:0;pointer-events:none;z-index:100000;opacity:var(--o)}#rsglow[hidden]{display:none}
-#rsglow::before,#rsglow::after{content:'';position:absolute;inset:0;border-radius:22px;padding:var(--w);background:conic-gradient(from var(--ang),var(--c));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
-#rsglow::after{padding:calc(var(--w)*3);opacity:.3}
-#rsglow.spin{animation:rsa var(--s) linear infinite}#rsglow.pulse{animation:rsa var(--s) linear infinite,rsp 2s ease-in-out infinite}#rsglow.rain{animation:rsa var(--s) linear infinite,rsh calc(var(--s)*2) linear infinite}
-@keyframes rsa{to{--ang:360deg}}
-@keyframes rsh{to{filter:hue-rotate(360deg)}}@keyframes rsp{50%{opacity:.25}}`}));
-const glow=mk('div',{id:'rsglow'});D.body.append(glow);
+.rgbc{position:relative!important;isolation:isolate}
+body.rgbon .rgbc::after{content:'';position:absolute;inset:0;border-radius:inherit;padding:var(--w);pointer-events:none;opacity:var(--o);background:conic-gradient(from var(--ang),var(--c));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:rsa var(--s) linear infinite}
+body.rgbon.still .rgbc::after{animation:none}body.rgbon.pulse .rgbc::after{animation:rsa var(--s) linear infinite,rsp 2s ease-in-out infinite}
+body.rgbon.rain .rgbc::after{animation:rsa var(--s) linear infinite,rsh calc(var(--s)*2) linear infinite}
+@keyframes rsa{to{--ang:360deg}}@keyframes rsh{to{filter:hue-rotate(360deg)}}@keyframes rsp{50%{opacity:.25}}
+#set h3.rsrow{display:flex;justify-content:space-between;cursor:pointer;margin:10px 0;padding:18px 16px;border-radius:18px;background:#14102a;color:#fff}
+#set h3.rsrow::before{content:'✦';color:#a67bff;margin-right:14px}#set h3.rsrow span{margin-left:auto}
+
+#set .rsshut{display:none!important}`}));
 const DEF={on:true,mode:'seven',fx:'spin',a:'#8b3dff',b:'#1e90ff',c:'#00e5ff',speed:5,o:.9,w:3};let L={...DEF,...get('rs_rgb2',{})};
 const SEVEN='#ff1744,#ff8a00,#ffea00,#00e676,#00e5ff,#2979ff,#a020f0,#ff1744';
-const paint=()=>{glow.hidden=!L.on;glow.className=L.fx==='spin'&&L.mode==='rain'?'rain':L.fx;const c=L.mode==='one'?`${L.a},${L.a}`:L.mode==='custom'?`${L.a},${L.b},${L.c},${L.a}`:SEVEN;
-for(const[k,v]of[['--c',c],['--s',L.speed+'s'],['--o',L.o],['--w',L.w+'px']])glow.style.setProperty(k,v)};paint();
+const paint=()=>{const b=D.body;b.classList.toggle('rgbon',!!L.on);for(const f of['still','pulse','rain'])b.classList.remove(f);if(L.fx!=='spin')b.classList.add(L.fx);else if(L.mode==='rain')b.classList.add('rain');
+const c=L.mode==='one'?`${L.a},${L.a}`:L.mode==='custom'?`${L.a},${L.b},${L.c},${L.a}`:SEVEN;for(const[k,v]of[['--c',c],['--s',L.speed+'s'],['--o',L.o],['--w',L.w+'px']])b.style.setProperty(k,v)};paint();
 let stop=()=>{};
 const close=()=>{stop();stop=()=>{};q('#rsx')?.remove()};
 const page=title=>{close();const s=mk('div',{id:'rsx'},mk('button',{textContent:'← ব্যাক',onclick:close}),mk('h2',{textContent:title}));D.body.append(s);return s};
@@ -57,4 +59,15 @@ if(b.textContent.includes('মাইক পারমিশন')){e.stopPropagati
 const back=window.rsBack;window.rsBack=()=>{if(q('#rsx')){close();return true}if(back?.())return true;
 if(from){from=false;const b=[...D.querySelectorAll('button')].find(x=>x.querySelector('b')?.textContent==='RS Skill');if(b){b.click();return true}}
 if(!q('#chat.on')&&window.go){window.go('chat');return true}return false};
+
+const tag=()=>{D.querySelectorAll('#set .card,#set h3.rsrow,#rsk .rsg button,#rsx>button,#rsx .row2,#menu button').forEach(e=>e.classList.add('rgbc'))};
+const set=q('#set');
+const rows=()=>{if(!set)return;set.querySelectorAll('h3:not(.rsrow):not(.rs-hide)').forEach(h=>{const c=h.nextElementSibling;if(!c||c.tagName==='H3')return;h.classList.add('rsrow');c.classList.add('rsshut');const a=mk('span',{textContent:'›'});h.append(a);h.onclick=()=>{a.textContent=c.classList.toggle('rsshut')?'›':'⌄'}})};
+if(set){const t=set.querySelector('h2');for(const[n,f]of[['✨ লাইটিং কন্ট্রোল',rgb],['🛡 অনুমতি হাব',perms]].reverse()){const h=mk('h3',{className:'rsrow',textContent:n,onclick:f});t?t.after(h):set.prepend(h);setInterval(()=>h.style.setProperty('display','flex','important'),700)}}
+setTimeout(()=>{rows();tag();setInterval(()=>{rows();tag()},700)},1000);
+D.addEventListener('click',e=>{const t=e.target.closest('#rsk button')?.textContent||'';const id=t.includes('ভয়েস ও কথা')?'#rstalk':t.includes('অটো রিপ্লাই')?'#rsmsg':null;if(!id)return;
+setTimeout(()=>{const x=q(id);for(let n=x;n&&n!==set;n=n.parentElement)if(n.classList.contains('rsshut')){n.previousElementSibling?.click();break}x?.scrollIntoView({block:'center'})},150)},true);
+/* বাইরের অরব: RS AI বলার সময় লাল ঢেউ */
+if(window.Android?.orb&&typeof speak==='function'){const old=speak;let until=0,timer;speak=t=>{until=Date.now()+Math.min(60000,String(t).length*80);clearInterval(timer);timer=setInterval(()=>{const on=Date.now()<until;Android.orb(on?.3+Math.random()*.7:0,on);if(!on)clearInterval(timer)},100);return old(t)};
+const h=window.hush;if(h)window.hush=(...a)=>{until=0;return h(...a)}}
 })();
