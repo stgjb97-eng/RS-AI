@@ -125,7 +125,7 @@ const L_=n=>'left:'+u(n),R_=n=>'right:'+u(800-n),T_=n=>'top:'+u(n),B_=n=>'bottom
 const at=(s,css)=>'#game '+s+'{position:absolute!important;margin:0!important;'+css.replace(/;/g,'!important;')+'!important}';
 const css=document.createElement('style');css.textContent=`
 #game{--u:min(.125vw,.27778vh)}
-#game>.h.row,#bk,#info,#topStats,#m2,#mark~img#lever{display:none!important}
+#game>.h.row,#bk,#info,#topStats,#m2,#nolever{display:none}
 .gl{background:#141c22b8!important;border:1px solid #ffffff22!important;color:#fff;border-radius:${u(14)}!important;padding:0!important;box-sizing:border-box}
 ${at('#map',box(L_(50),T_(14),93,93)+';border-radius:50%;border:'+u(2)+' solid #ddd;z-index:2')}
 ${at('#trip',box(L_(160),T_(11),180,92))}
@@ -140,7 +140,7 @@ ${at('#gp',box(R_(787),T_(13),48,49)+';font-size:'+u(20))}
 #tools button{width:${u(45)};height:${u(45)};display:flex;align-items:center;justify-content:center}
 #tools button.on{border-color:#ffc84a!important;color:#ffc84a}
 #tools svg{width:${u(22)};height:${u(22)};fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-${at('#wh',box(L_(52),B_(348),150,150)+';filter:none;mix-blend-mode:normal')}
+${at('#wh',box(L_(52),B_(348),150,150)+'')}
 ${at('#horn',box(R_(650),B_(348),77,77)+';border-radius:50%;background:#c9252f;border:'+u(2)+' solid #ff7b84;color:#fff;font-size:'+u(14)+';font-weight:800;z-index:3;padding:0')}
 ${at('#ah',box(R_(650),B_(260),77,52)+';color:#ffd27a;font-weight:800;font-size:'+u(13)+';z-index:3')}
 ${at('#spd',box('left:calc(50% - '+u(80)+')',B_(354),160,30))}
@@ -152,17 +152,11 @@ ${at('#spd',box('left:calc(50% - '+u(80)+')',B_(354),160,30))}
 #game{--gh:${u(252)}}
 #game #gear{height:var(--gh)!important;width:calc(var(--gh)*.5751)!important;max-width:none!important;max-height:none!important;right:${u(3)}!important;bottom:${u(2)}!important;filter:none!important;isolation:auto;cursor:pointer}
 #game #gear img{mix-blend-mode:normal}
-#stem{position:absolute;left:30.5%;width:5%;border-radius:9px;background:linear-gradient(90deg,#666,#fff,#777);top:calc(min(var(--k,49),49)*1%);height:calc(max(var(--k,49) - 49,49 - var(--k,49))*1%);pointer-events:none}
-#pivot{position:absolute;left:27%;width:12%;aspect-ratio:1;top:49%;transform:translateY(-50%);border-radius:50%;background:radial-gradient(#fff,#b8902f 45%,#3a2c0a);pointer-events:none}
-#game #gear #knob{position:absolute!important;inset:auto;right:auto;bottom:auto;left:11%!important;width:44%!important;height:auto!important;top:calc(var(--k,49)*1%);transform:translateY(-50%);transition:top .14s}
+#game #lever{transition:transform .14s,clip-path .14s}
 #game #mark{left:37%;width:36.5%;height:5.6%}
 `;document.head.append(css);
 
-const gear=q('gear');gear.querySelector('img:not(#lever)').src='gear2.webp';q('lever').style.display='none';
-const stem=mk('div','stem','',gear),piv=mk('div','pivot','',gear),knob=mk('img','knob','',gear);knob.src='knob.webp';knob.alt='';
-
-const spokes=[0,45,90,135,180,225,270,315].map(a=>`<path d="M100 100V8" transform="rotate(${a} 100 100)" stroke="${a?'#dfe6ec':'#ffc23e'}" stroke-width="9" stroke-linecap="round"/>`).join('');
-q('wh').src='data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><circle cx="100" cy="100" r="68" fill="none" stroke="#22303c" stroke-width="18"/><circle cx="100" cy="100" r="68" fill="none" stroke="#aab4bd" stroke-width="2"/>${spokes}<circle cx="100" cy="100" r="18" fill="#17222c" stroke="#ffc23e" stroke-width="6"/></svg>`);
+q('gear').querySelector('img:not(#lever)').src='gear2.webp';
 
 const trip=mk('div','trip'),clk=mk('div','clk'),gp=mk('button','gp','❚❚'),tools=mk('div','tools'),spd=mk('div','spd'),nav=mk('div','nav');
 trip.className=clk.className=gp.className=spd.className='gl';

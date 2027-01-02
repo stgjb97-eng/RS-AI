@@ -38,10 +38,10 @@ function horn(){const f=[110,160,220][P.horn];tone(f,1.4,.15);tone(f*1.26,1.4,.1
 const GN=['FULL','HALF','SLOW','STOP','SLOW','HALF','FULL','ASTERN'],GV=[1,.65,.35,0,-.15,-.3,-.45,-.6];
 // throttle lever: only #lever moves. G.g is the single source of truth.
 // LY = lever offset per notch, LB = tap row of each fixed label (% of control height)
-const LY=[34,39,44,49,54,59,63,67],LB=[31.1,39.5,47.6,55.7,65.3,73,80.3,87.3];
+const LY=[-60,-16,28,72,120,164,208,252],LB=[31.1,39.5,47.6,55.7,65.3,73,80.3,87.3];
 const TH=$('gear'),LV=$('lever'),MK=$('mark');let drag=null,pos=3,shown='';
 function lever(){const p=drag==null?(G?G.g:3):pos,k=p+'|'+(G?G.g:3);if(k==shown)return;shown=k;
- const i=Math.floor(p),y=LY[i]+((LY[i+1]??LY[i])-LY[i])*(p-i);TH.style.setProperty('--k',y);MK.style.top=LB[G?G.g:3]+'%'}
+ const i=Math.floor(p),y=LY[i]+((LY[i+1]??LY[i])-LY[i])*(p-i);LV.style.transform=`translateY(${y/1391*100}%)`;LV.style.clipPath=`inset(0 0 ${Math.max(0,(1391-750+y)/1391*100)}% 0)`;MK.style.top=LB[G?G.g:3]+'%'}
 function shift(i){G.ap=0;if(i!=G.g){G.g=i;if(navigator.vibrate)navigator.vibrate(i==3?30:12);tone(90,.05,.12)}ui();lever()}
 const yAt=e=>{const r=TH.getBoundingClientRect();return(e.clientY-r.top)/r.height*100};
 // the notch under the finger is the selected one
